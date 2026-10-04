@@ -19,7 +19,9 @@ function Demographics({ user }: { user: { [key: string]: string | undefined } })
     { label: "Household income", value: user.householdIncome || "" },
     { label: "Employment", value: user.employment || "" },
     { label: "State / region", value: user.state || "" },
-    { label: "PayPal email", value: user.paypalEmail || "" },
+    // PayPal cashout is retired, but historic accounts may still carry an address —
+    // show it (read-only) so support can see where old payouts went.
+    { label: "PayPal email (legacy)", value: user.paypalEmail || "" },
   ];
   const filled = rows.filter((r) => r.value).length;
   return (

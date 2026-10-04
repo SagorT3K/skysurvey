@@ -59,7 +59,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       detail: `Redeem request #${redeem.id} released`,
     });
 
-    // Payout method decides the message: voucher code, crypto transfer or PayPal cash.
+    // Payout method decides the message: voucher code or crypto transfer.
+    // ("paypal" can only appear on historic rows — new requests are rejected.)
     if (redeem.method.startsWith("giftcard_")) {
       await notify({
         userId: redeem.userId,
@@ -75,11 +76,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         body: `${(redeem.amountCents / 100).toFixed(2)} USD was sent to your wallet.`,
       });
     } else {
+      // Historic PayPal rows predate the retirement — keep a truthful message.
+      const where = redeem.method === "paypal" ? `to your PayPal (${redeem.destination})` : "to your wallet";
       await notify({
         userId: redeem.userId,
         type: "payout",
         title: "Payment sent! 💸",
-        body: `$${(redeem.amountCents / 100).toFixed(2)} was sent to your PayPal (${redeem.destination}).`,
+        body: `$${(redeem.amountCents / 100).toFixed(2)} was sent ${where}.`,
       });
     }
 

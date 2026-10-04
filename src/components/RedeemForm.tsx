@@ -2,13 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bitcoin, Gift, Wallet } from "lucide-react";
+import { Bitcoin, Gift } from "lucide-react";
 import { REDEEM_METHODS, REDEEM_AMOUNT_CENTS, methodLabel } from "@/lib/redeem";
 
-type Group = "paypal" | "giftcard" | "crypto";
+type Group = "giftcard" | "crypto";
 
-const GROUPS: { id: Group; label: string; icon: typeof Wallet }[] = [
-  { id: "paypal", label: "PayPal", icon: Wallet },
+const GROUPS: { id: Group; label: string; icon: typeof Gift }[] = [
   { id: "giftcard", label: "Gift card", icon: Gift },
   { id: "crypto", label: "Crypto", icon: Bitcoin },
 ];
@@ -34,14 +33,12 @@ export default function RedeemForm({
 
   const enough = withdrawable >= minCoins;
   const groupMethods = REDEEM_METHODS.filter((m) => m.group === group);
-  const needsEmail = group === "paypal";
   const needsWallet = group === "crypto";
   const amountCoins = amountCents ? Math.round(amountCents / coinRateCents) : 0;
   const methodReady =
     !!group &&
     !!method &&
     !!amountCents &&
-    (!needsEmail || destination.includes("@")) &&
     (!needsWallet || destination.trim().length >= 20);
 
   async function submit(e: React.FormEvent) {
@@ -75,7 +72,7 @@ export default function RedeemForm({
       {/* Step 1 — payout method group */}
       <div>
         <p className="mb-2 text-sm font-semibold text-slate-200">1 · How do you want to get paid?</p>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 gap-2">
           {GROUPS.map((g) => {
             const Icon = g.icon;
             const active = group === g.id;
@@ -157,20 +154,8 @@ export default function RedeemForm({
         </div>
       )}
 
-      {/* Step 4 — where the payout goes */}
-      {method && needsEmail && (
-        <div>
-          <label className="mb-1 block text-sm font-medium text-slate-200">PayPal email</label>
-          <input
-            type="email"
-            required
-            value={destination}
-            onChange={(e) => setDestination(e.target.value)}
-            className="w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-white outline-none placeholder:text-slate-500 focus:border-brand-400 focus:ring-2 focus:ring-brand-400/20"
-            placeholder="your-paypal@example.com"
-          />
-        </div>
-      )}
+      {/* Step 4 — where the payout goes (crypto needs an address; gift cards
+          go to the account email automatically) */}
       {method && needsWallet && (
         <div>
           <label className="mb-1 block text-sm font-medium text-slate-200">Wallet address</label>

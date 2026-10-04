@@ -42,7 +42,6 @@ const STATS: Stat[] = [
 ];
 
 const BRANDS = [
-  { name: "PayPal", slug: "paypal" },
   { name: "Amazon", slug: "amazon" },
   { name: "Netflix", slug: "netflix" },
   { name: "Starbucks", slug: "starbucks" },
@@ -62,7 +61,7 @@ const STEPS = [
   {
     icon: Wallet,
     title: "Cash out from $5",
-    text: "Withdraw to PayPal or pick a gift card. Requests are reviewed and paid fast.",
+    text: "Pick a gift card or crypto payout. Requests are reviewed and paid fast.",
   },
 ];
 
@@ -81,7 +80,7 @@ const PAYOUTS = [
 ];
 
 const TESTIMONIALS = [
-  { name: "Sarah M.", role: "Member since 2025", quote: "Cashed out my first $25 to PayPal within two weeks. The surveys actually match my interests." },
+  { name: "Sarah M.", role: "Member since 2025", quote: "Cashed out my first $25 gift card within two weeks. The surveys actually match my interests." },
   { name: "James T.", role: "Member since 2025", quote: "Clean interface, rewards show up exactly when they say. Way better than other sites I tried." },
   { name: "Emily R.", role: "Member since 2026", quote: "The daily check-in and leaderboard keep me coming back. Already on my third gift card." },
 ];
@@ -89,13 +88,13 @@ const TESTIMONIALS = [
 const PAYOUT_NOTES = [
   "Coins are credited right after your survey is validated",
   "Every payout request is reviewed by our team before release",
-  "PayPal cash or gift cards — you decide every time",
+  "Gift cards or crypto — you decide every time",
 ];
 
 const FAQS = [
   { q: "How much can I earn?", a: "Surveys typically pay between 40 and 200 coins depending on length. With daily check-ins and referrals, active members earn steadily — your results depend on how many surveys you complete." },
   { q: "When can I withdraw my coins?", a: "Coins from completed surveys are available right away. When you request a payout, our team reviews the request and releases the payment — pending requests show as Pending until then." },
-  { q: "How do I get paid?", a: "We pay via PayPal or popular gift cards (Amazon, Netflix, Starbucks and more). Minimum cashout is 500 coins = $5." },
+  { q: "How do I get paid?", a: "We pay via popular gift cards (Amazon, Netflix, Starbucks and more) or crypto (Bitcoin, USDT). Minimum cashout is 500 coins = $5." },
   { q: "Who can join SkySurvey?", a: "Membership is open to residents of the US, UK, Canada, France and other supported countries. You must be at least 18 years old (or the age of majority in your region) and provide accurate information." },
   { q: "Is SkySurvey free?", a: "Yes — SkySurvey is 100% free to join and use. We never ask for payment details to sign up." },
   { q: "How do levels work?", a: "Every member has a trust score that starts at 100 — that is Level 1. You earn points with daily check-ins (+2), completing surveys (+1), and paid redemptions (+5). Reach 200 points for Level 2, 300 for Level 3, and so on. Each level pays +2% more on every survey, and higher levels get their cashouts reviewed first. Points drop if surveys are reversed or rules are broken, so levels reflect how reliable a member you are." },
@@ -326,7 +325,7 @@ export default async function Home() {
               <h2 className="text-3xl font-bold text-brand-900">Simple payouts, no surprises</h2>
               <p className="mt-4 leading-relaxed text-stone-600">
                 Every survey shows its coin reward before you start. 1 coin = $0.01, always. Once you
-                hit 500 coins you can request a PayPal payment or swap for a gift card — your choice.
+                hit 500 coins you can request a gift card or crypto payout — your choice.
               </p>
               <ul className="mt-6 space-y-3 text-stone-700">
                 {PAYOUT_NOTES.map((note) => (

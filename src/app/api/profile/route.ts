@@ -48,13 +48,8 @@ export async function PATCH(req: Request) {
   if (typeof body.state === "string") {
     data.state = body.state.trim().slice(0, 60);
   }
-  if (typeof body.paypalEmail === "string") {
-    const email = body.paypalEmail.trim();
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return NextResponse.json({ error: "PayPal email is not valid" }, { status: 400 });
-    }
-    data.paypalEmail = email;
-  }
+  // PayPal cashout is retired: the profile field is gone, so silently drop the
+  // value instead of erroring — old clients may still send it.
 
   await prisma.user.update({ where: { id: user.id }, data });
   return NextResponse.json({ ok: true });

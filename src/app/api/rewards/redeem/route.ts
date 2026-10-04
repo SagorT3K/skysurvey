@@ -47,16 +47,14 @@ export async function POST(req: Request) {
     );
   }
 
-  // PayPal pays to the email the user provides; gift card codes go to the email on
-  // the account; crypto pays to the wallet address the user entered.
+  // Gift card codes go to the email on the account; crypto pays to the wallet
+  // address the user entered. (PayPal cashout is retired — the branch below only
+  // serves historic rows and hand-crafted requests; the form no longer offers it.)
   let destination: string;
   if (method === "paypal") {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawDestination)) {
-      return NextResponse.json({ error: "A valid PayPal email is required" }, { status: 400 });
-    }
-    destination = rawDestination;
+    return NextResponse.json({ error: "PayPal cashout is no longer available" }, { status: 400 });
   } else if (method.startsWith("giftcard_")) {
-    destination = user.paypalEmail || user.email;
+    destination = user.email;
   } else {
     if (rawDestination.length < 20) {
       return NextResponse.json({ error: "Enter a valid wallet address" }, { status: 400 });

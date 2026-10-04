@@ -139,7 +139,7 @@ export default async function RewardsPage() {
                 withdrawable={wallet.withdrawable}
                 minCoins={config.min_cashout_coins}
                 coinRateCents={config.coin_rate_cents}
-                defaultEmail={user.paypalEmail || user.email}
+                defaultEmail={user.email}
               />
             )}
           </div>

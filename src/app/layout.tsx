@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "SkySurvey — Earn Rewards with Paid Surveys",
   description:
-    "Take paid surveys and earn coins you can redeem for PayPal cash and gift cards. Available in the US, UK, Canada and more.",
+    "Take paid surveys and earn coins you can redeem for gift cards and crypto. Available in the US, UK, Canada and more.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

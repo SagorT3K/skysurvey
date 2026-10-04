@@ -95,19 +95,6 @@ export default function ProfileForm({
             <span className="mt-1 block text-xs text-slate-500">{hint}</span>
           </label>
         ))}
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium text-slate-200">PayPal email (payouts)</span>
-          <input
-            type="email"
-            value={values.paypalEmail ?? ""}
-            onChange={(e) => set("paypalEmail", e.target.value)}
-            className={input}
-            placeholder="your-paypal@example.com"
-          />
-          <span className="mt-1 block text-xs text-slate-500">
-            Pre-fills the cashout form. Gift cards go to your account email.
-          </span>
-        </label>
       </div>
 
       {msg && (

@@ -138,7 +138,6 @@ export default async function ProfilePage() {
                 education: user.education,
                 householdIncome: user.householdIncome,
                 employment: user.employment,
-                paypalEmail: user.paypalEmail,
               }}
               options={{
                 gender: ["", "Female", "Male", "Non-binary", "Prefer not to say"],

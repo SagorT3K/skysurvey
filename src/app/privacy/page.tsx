@@ -16,7 +16,7 @@ export default function PrivacyPage() {
       <Section heading="1. Data we collect">
         <ul className="list-disc space-y-2 pl-5">
           <li><b>Account data:</b> email address, display name, password (hashed), country of residence.</li>
-          <li><b>Reward data:</b> PayPal payout address you provide, coin balance and transaction history, redemption requests.</li>
+          <li><b>Reward data:</b> crypto wallet address you provide, coin balance and transaction history, redemption requests.</li>
           <li><b>Survey data:</b> profile answers and qualification responses you provide, and information returned by our research partners about surveys you start or complete.</li>
           <li><b>Technical data:</b> IP address, browser/device type, approximate location derived from IP, and fraud-prevention signals such as VPN/proxy detection. We do not knowingly collect data from anyone under 18.</li>
         </ul>
@@ -40,8 +40,8 @@ export default function PrivacyPage() {
       <Section heading="3. Sharing">
         <p>
           We share limited data with: <b>market research partners</b> (survey routers and panels) who
-          need it to route you to surveys and validate completions; <b>payment providers</b> (e.g.
-          PayPal) to deliver your rewards; and <b>service providers</b> hosting our infrastructure.
+          need it to route you to surveys and validate completions; <b>payment providers</b> (gift card
+          issuers, crypto networks) to deliver your rewards; and <b>service providers</b> hosting our infrastructure.
           We never sell your personal data, and survey answers you give to partners are governed by
           their privacy policies — research responses are generally reported in aggregate and are
           not used to advertise to you individually.
