@@ -48,7 +48,7 @@ export default function TermsPage() {
           Coins are a promotional loyalty point with no cash value until redeemed in accordance with
           these Terms. The conversion rate (currently 1 coin = $0.01) and the minimum redemption
           threshold (currently 500 coins) are set by us and may change. Redemption requests stay
-          Pending while we review them and are released via gift cards or crypto once
+          Pending while we review them and are released as gift cards once
           verified; the user sees the release time on the request. We may refuse or reverse
           redemptions obtained through fraud, multi-accounting, or other abuse, and may demand the
           return of amounts paid in error. You are responsible for any taxes on rewards you receive.

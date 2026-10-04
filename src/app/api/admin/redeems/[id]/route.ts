@@ -59,8 +59,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       detail: `Redeem request #${redeem.id} released`,
     });
 
-    // Payout method decides the message: voucher code or crypto transfer.
-    // ("paypal" can only appear on historic rows — new requests are rejected.)
+    // Payout method decides the message: voucher code for gift cards; anything else
+    // is a retired method on a historic row ("paypal" / "crypto_*") — keep the
+    // message truthful to where the money actually went.
     if (redeem.method.startsWith("giftcard_")) {
       await notify({
         userId: redeem.userId,
@@ -68,16 +69,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         title: "Your gift card has arrived! 🎁",
         body: `Your $${(redeem.amountCents / 100).toFixed(2)} gift card code was sent to ${redeem.destination}.`,
       });
-    } else if (redeem.method.startsWith("crypto_")) {
-      await notify({
-        userId: redeem.userId,
-        type: "crypto",
-        title: "Crypto payment sent ✅",
-        body: `${(redeem.amountCents / 100).toFixed(2)} USD was sent to your wallet.`,
-      });
     } else {
-      // Historic PayPal rows predate the retirement — keep a truthful message.
-      const where = redeem.method === "paypal" ? `to your PayPal (${redeem.destination})` : "to your wallet";
+      const where =
+        redeem.method === "paypal"
+          ? `to your PayPal (${redeem.destination})`
+          : `to your wallet (${redeem.destination})`;
       await notify({
         userId: redeem.userId,
         type: "payout",

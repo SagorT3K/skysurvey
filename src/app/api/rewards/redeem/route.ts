@@ -29,10 +29,14 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const amountCents = Number(body?.amountCents);
   const method = String(body?.method || "").trim();
-  const rawDestination = String(body?.destination || "").trim();
 
   if (!REDEEM_AMOUNT_CENTS.includes(amountCents as (typeof REDEEM_AMOUNT_CENTS)[number])) {
     return NextResponse.json({ error: "Choose a $5, $10 or $15 payout" }, { status: 400 });
+  }
+  // crypto_* and paypal are retired: they fail the allowlist with "no longer
+  // available" instead of the generic "choose a method".
+  if (method === "paypal" || method.startsWith("crypto_")) {
+    return NextResponse.json({ error: "This payout method is no longer available" }, { status: 400 });
   }
   if (!REDEEM_METHOD_IDS.has(method)) {
     return NextResponse.json({ error: "Choose a payout method" }, { status: 400 });
@@ -47,20 +51,8 @@ export async function POST(req: Request) {
     );
   }
 
-  // Gift card codes go to the email on the account; crypto pays to the wallet
-  // address the user entered. (PayPal cashout is retired — the branch below only
-  // serves historic rows and hand-crafted requests; the form no longer offers it.)
-  let destination: string;
-  if (method === "paypal") {
-    return NextResponse.json({ error: "PayPal cashout is no longer available" }, { status: 400 });
-  } else if (method.startsWith("giftcard_")) {
-    destination = user.email;
-  } else {
-    if (rawDestination.length < 20) {
-      return NextResponse.json({ error: "Enter a valid wallet address" }, { status: 400 });
-    }
-    destination = rawDestination;
-  }
+  // Gift cards go to the email on the account — no address input needed.
+  const destination: string = user.email;
 
   const wallet = await getWalletSummary(user.id);
   if (coins > wallet.withdrawable) {

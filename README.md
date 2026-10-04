@@ -1,7 +1,7 @@
 # SkySurvey
 
 A get-paid-to survey platform: users take surveys sourced from a survey router,
-earn coins, and redeem them for gift cards or crypto. Built with Next.js 16
+earn coins, and redeem them for gift cards. Built with Next.js 16
 (App Router), Prisma and Tailwind CSS.
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?style=flat-square&logo=next.js&logoColor=white)](https://nextjs.org)
@@ -19,7 +19,7 @@ Deployed: <https://skysurvey.vercel.app>
 | Accounts | Email signup with a hashed verification code by mail (Brevo), password reset by emailed code, login with httpOnly JWT cookies that a password change revokes |
 | Dashboard | Live surveys as individual router offers or one survey wall, attempt tracking per user |
 | Earnings | Coin ledger, daily check-in bonus, level progression, leaderboard, referral links |
-| Rewards | Redeem coins for gift cards or crypto, admin approval queue, hold period before payout |
+| Rewards | Redeem coins for gift cards, admin approval queue, hold period before payout |
 | Routing | `SurveyAttempt.txId` is echoed back by the router so completions and reversals map to the right attempt; every callback is stored in `PostbackLog` and shown at `/admin/postbacks` |
 | Trust & safety | Bot user-agent screening, optional proxy/VPN lookup, optional accounts-per-IP limit, flagged-account review queue that blocks withdrawals until cleared |
 | Notifications | In-app notification bell (plus optional email) and post-survey feedback/ratings |
