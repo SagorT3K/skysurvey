@@ -54,6 +54,10 @@ model User {
   notifications Notification[]
   referredUsers User[]            @relation("Referral")
   referrer      User?             @relation("Referral", fields: [referredById], references: [id])
+
+  @@index([signupIp])
+  @@index([referredById])
+  @@index([role, isActive])
 }
 
 model Survey {
@@ -71,6 +75,9 @@ model Survey {
 
   attempts  SurveyAttempt[]
   ratings   SurveyRating[]
+
+  @@index([isActive, country])
+  @@index([provider, externalId])
 }
 
 model SurveyAttempt {
@@ -94,6 +101,8 @@ model SurveyAttempt {
   rating SurveyRating?
 
   @@index([userId, startedAt])
+  @@index([userId, status])
+  @@index([ip])
 }
 
 model SurveyRating {
@@ -119,6 +128,8 @@ model ScoreEvent {
   createdAt DateTime @default(now())
 
   user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
 }
 
 /// Every server-to-server callback a router sends us, accepted or not.
@@ -167,6 +178,9 @@ model RedeemRequest {
   processedAt DateTime?
 
   user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
 }
 
 model Config {
@@ -247,6 +261,9 @@ model ActivityLog {
   createdAt DateTime @default(now())
 
   user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
+  @@index([event, createdAt])
 }
 
 model Notification {

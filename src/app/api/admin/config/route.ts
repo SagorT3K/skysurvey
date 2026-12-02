@@ -2,16 +2,17 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { getConfig, setConfig } from "@/lib/config";
 
-const ALLOWED_KEYS = [
-  "site_name",
-  "coin_rate_cents",
-  "min_cashout_coins",
-  "reward_share_percent",
-  "signup_bonus_coins",
-  "referral_bonus_coins",
-  "daily_bonus_coins",
-  "max_accounts_per_ip",
-];
+const NUMERIC_BOUNDS: Record<string, { min: number; max: number }> = {
+  coin_rate_cents: { min: 1, max: 100 },
+  min_cashout_coins: { min: 100, max: 100000 },
+  reward_share_percent: { min: 1, max: 100 },
+  signup_bonus_coins: { min: 0, max: 10000 },
+  referral_bonus_coins: { min: 0, max: 10000 },
+  daily_bonus_coins: { min: 0, max: 5000 },
+  max_accounts_per_ip: { min: 0, max: 100 },
+};
+
+const ALLOWED_KEYS = ["site_name", ...Object.keys(NUMERIC_BOUNDS)];
 
 export async function GET() {
   const admin = await requireAdmin();
@@ -33,14 +34,25 @@ export async function PUT(req: Request) {
     if (!ALLOWED_KEYS.includes(k)) continue;
     const value = String(v).trim();
     if (k === "site_name") {
-      if (!value) return NextResponse.json({ error: "Site name cannot be empty" }, { status: 400 });
-    } else {
-      const n = Number(value);
-      if (!Number.isFinite(n) || n < 0) {
-        return NextResponse.json({ error: `${k} must be a non-negative number` }, { status: 400 });
+      if (!value || value.length > 40) {
+        return NextResponse.json(
+          { error: "Site name must be between 1 and 40 characters" },
+          { status: 400 },
+        );
       }
+      entries[k] = value;
+      continue;
     }
-    entries[k] = value;
+
+    const n = Number(value);
+    const bounds = NUMERIC_BOUNDS[k];
+    if (!Number.isInteger(n) || n < bounds.min || n > bounds.max) {
+      return NextResponse.json(
+        { error: `${k} must be an integer between ${bounds.min} and ${bounds.max}` },
+        { status: 400 },
+      );
+    }
+    entries[k] = String(n);
   }
 
   await setConfig(entries);

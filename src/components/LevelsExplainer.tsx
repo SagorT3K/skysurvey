@@ -1,87 +1,105 @@
 import { TrendingDown, TrendingUp } from "lucide-react";
+import { LEVEL_TIERS } from "@/lib/score";
 
 const EARN = [
-  { what: "Daily check-in (once a day)", pts: "+2" },
-  { what: "Completing a survey", pts: "+1" },
-  { what: "A released (paid) redemption", pts: "+5" },
-  { what: "Referral bonus — your invitee's first paid redemption", pts: "+5" },
-  { what: "7-day active streak bonus", pts: "+10" },
+  { what: "Daily check-in (once per 24h)", pts: "+2" },
+  { what: "Completed survey", pts: "+1" },
+  { what: "Released (paid) gift card", pts: "+5" },
+  { what: "Invitee's first paid redemption", pts: "+5" },
+  { what: "7-day active check-in streak", pts: "+10" },
 ];
 
 const LOSE = [
-  { what: "Missing a daily check-in (charged when you return)", pts: "−1" },
-  { what: "A screened-out or kicked-out survey", pts: "−5" },
-  { what: "A survey reversal by the research partner", pts: "−10" },
-  { what: "An account hold (each time it is applied)", pts: "−50" },
+  { what: "Missed check-in day (on return)", pts: "−1" },
+  { what: "Demo screenout acknowledged", pts: "−5" },
+  { what: "Survey reversal by partner", pts: "−10" },
+  { what: "Account hold applied", pts: "−50" },
 ];
 
-const BENEFITS = [
-  {
-    title: "Bigger survey rewards",
-    text: "Every level adds +2% on top of the base 70% survey rate. Level 3 pays 74%, level 5 pays 78% — automatically, on every survey.",
-  },
-  {
-    title: "Priority cashouts",
-    text: "Redeem requests are reviewed highest level first. Trusted members get released fastest.",
-  },
-  {
-    title: "Visible trust badge",
-    text: "Your level shows next to your name — a signal to our team that you are an established, reliable member.",
-  },
-];
-
-export default function LevelsExplainer({ score }: { score: number }) {
+export default function LevelsExplainer({
+  score,
+  baseShare = 70,
+}: {
+  score: number;
+  baseShare?: number;
+}) {
   const level = Math.max(1, Math.floor(score / 100));
+
   return (
-    <div>
-      <p className="leading-relaxed text-slate-300">
-        Your trust score starts at <b>100</b>. Every <b>100 points</b> is one level — reach{" "}
-        <b>200</b> for Level 2, <b>300</b> for Level 3, and so on. You are currently{" "}
-        <b>Level {level}</b> with <b>{score} points</b>. Levels are not permanent: good activity
-        raises your score, rule-breaking lowers it.
+    <div className="space-y-6">
+      <p className="text-sm leading-relaxed text-slate-600">
+        Your trust score starts at <strong className="text-slate-900">100</strong> (Level 1). Every{" "}
+        <strong className="text-slate-900">100 points</strong> unlocks the next Trust Level and adds{" "}
+        <strong className="text-brand-700">+2%</strong> to your survey reward share. You are currently{" "}
+        <strong className="text-slate-900">Level {level}</strong> with{" "}
+        <strong className="font-mono text-slate-900">{score} pts</strong>.
       </p>
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-2">
-        <div className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-4">
-          <p className="flex items-center gap-2 text-sm font-bold text-emerald-300">
-            <TrendingUp size={16} aria-hidden="true" />
-            How you earn points
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-800">
+            <TrendingUp size={15} aria-hidden="true" />
+            Earn trust points
           </p>
-          <ul className="mt-3 space-y-2 text-sm text-emerald-200/90">
+          <ul className="mt-3 space-y-2 text-sm text-emerald-950">
             {EARN.map((e) => (
               <li key={e.what} className="flex items-start justify-between gap-3">
                 <span>{e.what}</span>
-                <span className="shrink-0 font-bold text-emerald-300">{e.pts}</span>
+                <span className="shrink-0 font-mono font-bold text-emerald-700">{e.pts}</span>
               </li>
             ))}
           </ul>
         </div>
-        <div className="rounded-xl border border-red-400/30 bg-red-500/10 p-4">
-          <p className="flex items-center gap-2 text-sm font-bold text-red-300">
-            <TrendingDown size={16} aria-hidden="true" />
-            How you lose points
+
+        <div className="rounded-xl border border-red-200 bg-red-50/70 p-4">
+          <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-red-800">
+            <TrendingDown size={15} aria-hidden="true" />
+            Lose trust points
           </p>
-          <ul className="mt-3 space-y-2 text-sm text-red-200/90">
+          <ul className="mt-3 space-y-2 text-sm text-red-950">
             {LOSE.map((e) => (
               <li key={e.what} className="flex items-start justify-between gap-3">
                 <span>{e.what}</span>
-                <span className="shrink-0 font-bold text-red-300">{e.pts}</span>
+                <span className="shrink-0 font-mono font-bold text-red-700">{e.pts}</span>
               </li>
             ))}
           </ul>
         </div>
       </div>
 
-      <h3 className="mt-6 text-sm font-bold uppercase tracking-wide text-slate-500">
-        What your level does for you
-      </h3>
-      <div className="mt-3 grid gap-3 sm:grid-cols-3">
-        {BENEFITS.map((b) => (
-          <div key={b.title} className="rounded-xl bg-white/5 p-4 ring-1 ring-white/10">
-            <p className="font-semibold text-white">{b.title}</p>
-            <p className="mt-1 text-sm leading-relaxed text-slate-400">{b.text}</p>
-          </div>
-        ))}
+      <div className="overflow-hidden rounded-xl border border-slate-200">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+            <tr>
+              <th className="px-4 py-2.5">Level</th>
+              <th className="px-4 py-2.5">Required score</th>
+              <th className="px-4 py-2.5 text-right">Reward share</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 bg-white">
+            {LEVEL_TIERS.map((tier) => {
+              const isCurrent = level === tier.level;
+              return (
+                <tr key={tier.level} className={isCurrent ? "bg-brand-50/70" : ""}>
+                  <td className="px-4 py-2.5 font-semibold text-slate-900">
+                    Lv {tier.level} · {tier.label}
+                    {isCurrent && (
+                      <span className="ml-2 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                        Current
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-4 py-2.5 font-mono text-xs text-slate-500">
+                    {tier.minScore}+ pts
+                  </td>
+                  <td className="px-4 py-2.5 text-right font-mono font-bold text-brand-700">
+                    {baseShare + tier.bonusPercent}%
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     </div>
   );

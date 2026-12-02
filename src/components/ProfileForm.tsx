@@ -2,25 +2,19 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, Save } from "lucide-react";
+import { CheckCircle2, LoaderCircle, Save, TriangleAlert } from "lucide-react";
+import { DEMOGRAPHIC_FIELDS } from "@/lib/demographics";
 
 type Options = Record<string, string[]>;
-
-const FIELDS: { key: string; label: string; hint: string }[] = [
-  { key: "gender", label: "Gender", hint: "Shown to survey matching only" },
-  { key: "ageGroup", label: "Age group", hint: "Pick the group you belong to" },
-  { key: "ethnicity", label: "Ethnicity", hint: "Required by some research studies" },
-  { key: "education", label: "Education", hint: "Your highest completed level" },
-  { key: "householdIncome", label: "Household income", hint: "Everyone living in your home" },
-  { key: "employment", label: "Employment status", hint: "Your current main activity" },
-];
 
 export default function ProfileForm({
   initial,
   options,
+  disabled,
 }: {
   initial: Record<string, string>;
   options: Options;
+  disabled?: boolean;
 }) {
   const router = useRouter();
   const [values, setValues] = useState<Record<string, string>>(initial);
@@ -35,56 +29,64 @@ export default function ProfileForm({
     e.preventDefault();
     setMsg(null);
     setLoading(true);
-    const res = await fetch("/api/profile", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(values),
-    });
-    const data = await res.json().catch(() => ({}));
-    setLoading(false);
-    if (!res.ok) {
-      setMsg({ ok: false, text: data.error || "Could not save profile" });
-      return;
+    try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(values),
+      });
+      const data = await res.json().catch(() => ({}));
+      setLoading(false);
+      if (!res.ok) {
+        setMsg({ ok: false, text: data.error || "Could not save profile" });
+        return;
+      }
+      setMsg({ ok: true, text: "Profile updated." });
+      router.refresh();
+    } catch {
+      setLoading(false);
+      setMsg({ ok: false, text: "Network error — please try again." });
     }
-    setMsg({ ok: true, text: "Profile saved." });
-    router.refresh();
   }
 
-  const input =
-    "w-full rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-sm text-white outline-none placeholder:text-slate-500 focus:border-brand-400 focus:ring-2 focus:ring-brand-400/20";
+  const inputCls =
+    "w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-600 focus:ring-2 focus:ring-brand-100 disabled:bg-slate-50 disabled:text-slate-500";
 
   return (
     <form onSubmit={submit} className="space-y-5">
       <div className="grid gap-5 sm:grid-cols-2">
         <label className="block">
-          <span className="mb-1 block text-sm font-medium text-slate-200">Display name</span>
+          <span className="mb-1.5 block text-sm font-semibold text-slate-700">Display name</span>
           <input
             type="text"
+            disabled={disabled}
             value={values.username ?? ""}
             onChange={(e) => set("username", e.target.value)}
-            className={input}
+            className={inputCls}
             placeholder="How you appear on leaderboards"
             maxLength={40}
           />
         </label>
         <label className="block">
-          <span className="mb-1 block text-sm font-medium text-slate-200">State / region</span>
+          <span className="mb-1.5 block text-sm font-semibold text-slate-700">State / region</span>
           <input
             type="text"
+            disabled={disabled}
             value={values.state ?? ""}
             onChange={(e) => set("state", e.target.value)}
-            className={input}
+            className={inputCls}
             placeholder="e.g. California"
             maxLength={60}
           />
         </label>
-        {FIELDS.map(({ key, label, hint }) => (
+        {DEMOGRAPHIC_FIELDS.map(({ key, label, hint }) => (
           <label key={key} className="block">
-            <span className="mb-1 block text-sm font-medium text-slate-200">{label}</span>
+            <span className="mb-1.5 block text-sm font-semibold text-slate-700">{label}</span>
             <select
+              disabled={disabled}
               value={values[key] ?? ""}
               onChange={(e) => set(key, e.target.value)}
-              className={input}
+              className={inputCls}
             >
               {(options[key] ?? [""]).map((opt) => (
                 <option key={opt} value={opt}>
@@ -98,19 +100,27 @@ export default function ProfileForm({
       </div>
 
       {msg && (
-        <p
-          className={`rounded-lg px-3 py-2 text-sm ${
-            msg.ok ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/15 text-red-300"
+        <div
+          role={msg.ok ? "status" : "alert"}
+          className={`flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-medium ${
+            msg.ok
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+              : "border-red-200 bg-red-50 text-red-700"
           }`}
         >
-          {msg.text}
-        </p>
+          {msg.ok ? (
+            <CheckCircle2 size={16} className="shrink-0" aria-hidden="true" />
+          ) : (
+            <TriangleAlert size={16} className="shrink-0" aria-hidden="true" />
+          )}
+          <span>{msg.text}</span>
+        </div>
       )}
 
       <button
         type="submit"
-        disabled={loading}
-        className="inline-flex items-center gap-2 rounded-lg bg-gradient-to-r from-brand-600 to-brand-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-brand-900/40 hover:shadow-brand-700/40 disabled:opacity-50"
+        disabled={loading || disabled}
+        className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-slate-800 disabled:opacity-50"
       >
         {loading ? (
           <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />

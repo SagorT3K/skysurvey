@@ -1,16 +1,14 @@
 import { Bell, Coins, Gift, TrendingDown, TrendingUp, Trophy, UserPlus, Wallet } from "lucide-react";
 
-// Shared notification type → icon/color mapping, used by the bell popup and
-// the full notifications page.
 export const TYPE_META: Record<string, { icon: typeof Bell; cls: string }> = {
-  survey: { icon: Coins, cls: "bg-emerald-500/15 text-emerald-300" },
-  screenout: { icon: TrendingDown, cls: "bg-red-500/15 text-red-300" },
-  coins: { icon: TrendingUp, cls: "bg-emerald-500/15 text-emerald-300" },
-  referral: { icon: UserPlus, cls: "bg-brand-500/15 text-brand-300" },
-  payout: { icon: Wallet, cls: "bg-brand-500/15 text-brand-300" },
-  voucher: { icon: Gift, cls: "bg-fuchsia-500/15 text-fuchsia-300" },
-  crypto: { icon: Coins, cls: "bg-amber-500/15 text-amber-300" },
-  level: { icon: Trophy, cls: "bg-amber-500/15 text-amber-300" },
-  hold: { icon: TrendingDown, cls: "bg-red-500/15 text-red-300" },
-  system: { icon: Bell, cls: "bg-white/10 text-slate-300" },
+  survey: { icon: Coins, cls: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" },
+  screenout: { icon: TrendingDown, cls: "bg-red-50 text-red-700 ring-1 ring-red-200" },
+  coins: { icon: TrendingUp, cls: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" },
+  referral: { icon: UserPlus, cls: "bg-sky-50 text-sky-700 ring-1 ring-sky-200" },
+  payout: { icon: Wallet, cls: "bg-sky-50 text-sky-700 ring-1 ring-sky-200" },
+  voucher: { icon: Gift, cls: "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200" },
+  crypto: { icon: Coins, cls: "bg-amber-50 text-amber-700 ring-1 ring-amber-200" },
+  level: { icon: Trophy, cls: "bg-amber-50 text-amber-700 ring-1 ring-amber-200" },
+  hold: { icon: TrendingDown, cls: "bg-red-50 text-red-700 ring-1 ring-red-200" },
+  system: { icon: Bell, cls: "bg-slate-100 text-slate-600 ring-1 ring-slate-200" },
 };

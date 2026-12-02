@@ -1,467 +1,92 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8f5ff;
-  --foreground: #211d3a;
+  --background: #f7f8fa;
+  --foreground: #0f172a;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-jakarta);
+  --font-mono: var(--font-jetbrains);
 }
 
-/* Brand palette — violet (Tailwind v4 theme extension) */
 @theme {
-  --color-brand-50: #f8f5ff;
-  --color-brand-100: #ede9fe;
-  --color-brand-200: #ddd0ff;
-  --color-brand-300: #c4b5fd;
-  --color-brand-400: #a78bfa;
-  --color-brand-500: #8b5cf6;
-  --color-brand-600: #7c3aed;
-  --color-brand-700: #6938ef;
-  --color-brand-800: #5b2be0;
-  --color-brand-900: #312e81;
-  --color-brand-950: #17152b;
-  --color-surface: #f8f5ff;
+  --color-brand-50: #f0f9ff;
+  --color-brand-100: #e0f2fe;
+  --color-brand-200: #bae6fd;
+  --color-brand-300: #7dd3fc;
+  --color-brand-400: #38bdf8;
+  --color-brand-500: #0ea5e9;
+  --color-brand-600: #0284c7;
+  --color-brand-700: #0369a1;
+  --color-brand-800: #075985;
+  --color-brand-900: #0c4a6e;
+  --color-brand-950: #082f49;
+  --color-surface: #ffffff;
+  --color-canvas: #f7f8fa;
+  --color-ink: #0f172a;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
+  background-color: var(--background);
   color: var(--foreground);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-/* Brand logo marquee — scrolls one full copy width, then loops seamlessly */
-@keyframes marquee-scroll {
-  from {
-    transform: translateX(0);
-  }
-  to {
-    transform: translateX(-50%);
-  }
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
-.animate-marquee {
-  animation: marquee-scroll 28s linear infinite;
+/* Subtle architectural grid for auth & hero backdrops */
+.bg-grid-fintech {
+  background-image: radial-gradient(rgba(15, 23, 42, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
 }
 
-.marquee-paused:hover .animate-marquee {
-  animation-play-state: paused;
+/* Crisp surface card elevation */
+.card-fintech {
+  background-color: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
 }
 
-/* Train-style coupled cars: each brand card gently bumps as the chain rolls */
-.animate-marquee li {
-  animation: train-bob 1.9s ease-in-out infinite;
-}
-.animate-marquee li:nth-child(2n) {
-  animation-delay: 0.24s;
-}
-.animate-marquee li:nth-child(3n) {
-  animation-delay: 0.48s;
-}
-.animate-marquee li:nth-child(4n) {
-  animation-delay: 0.12s;
-}
-@keyframes train-bob {
-  0%,
-  100% {
-    transform: translateY(0) rotate(0deg);
-  }
-  50% {
-    transform: translateY(-3.5px) rotate(-0.4deg);
-  }
+.card-fintech-hover {
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    box-shadow 180ms ease;
 }
 
-/* Entrance animation for above-the-fold hero content */
-@keyframes fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.card-fintech-hover:hover {
+  transform: translateY(-2px);
+  border-color: #bae6fd;
+  box-shadow:
+    0 10px 24px -6px rgba(15, 23, 42, 0.08),
+    0 2px 6px -1px rgba(2, 132, 199, 0.08);
 }
 
-.animate-fade-up {
-  animation: fade-up 0.8s ease-out both;
+/* Global accessible focus ring */
+:focus-visible {
+  outline: 2px solid #0284c7;
+  outline-offset: 2px;
 }
 
-/* Floating decorative coins (hero) */
-@keyframes float {
-  0%,
-  100% {
-    transform: translateY(0) rotate(-6deg);
-  }
-  50% {
-    transform: translateY(-16px) rotate(8deg);
-  }
-}
-
-.animate-float {
-  animation: float 6s ease-in-out infinite;
-}
-
-/* Slow drifting glow orbs (dark hero / banners) */
-@keyframes drift {
-  0% {
-    transform: translate(0, 0) scale(1);
-  }
-  50% {
-    transform: translate(28px, -22px) scale(1.12);
-  }
-  100% {
-    transform: translate(0, 0) scale(1);
-  }
-}
-
-.animate-drift {
-  animation: drift 12s ease-in-out infinite;
-}
-
-.animate-drift-slow {
-  animation: drift 18s ease-in-out infinite reverse;
-}
-
-/* Soft pulsing glow — used on the signup-bonus pill */
-@keyframes pulse-glow {
-  0% {
-    box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.45);
-  }
-  70% {
-    box-shadow: 0 0 0 12px rgba(139, 92, 246, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(139, 92, 246, 0);
-  }
-}
-
-.animate-pulse-glow {
-  animation: pulse-glow 2.6s ease-out infinite;
-}
-
-/* Light sweep across primary buttons on hover */
-.btn-shine {
-  position: relative;
-  overflow: hidden;
-}
-
-.btn-shine::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    105deg,
-    transparent 35%,
-    rgba(255, 255, 255, 0.35) 50%,
-    transparent 65%
-  );
-  transform: translateX(-120%);
-  transition: transform 0.7s ease;
-  pointer-events: none;
-}
-
-.btn-shine:hover::after {
-  transform: translateX(120%);
-}
-
-/* Respect users who prefer reduced motion — except the decorative hero scene
-   and the brand train, which the landing page is built around and stay animated */
+/* Strict reduced-motion policy with zero exemptions */
 @media (prefers-reduced-motion: reduce) {
-  *:not(.mp-root):not(.mp-root *):not(.keep-motion):not(.keep-motion *),
-  ::before,
-  ::after {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-  }
-}
-
-/* ---------- Dark glassmorphism app shell (user side) ---------- */
-
-/* Purple-to-teal dusk sky with soft cumulus clouds, a constellation mesh and matching glows */
-.app-dark {
-  background-color: #262b33;
-  background-image:
-    url("/bg/clouds.png?v=7"),
-    url("/bg/windows.svg"),
-    url("/bg/plexus.svg"),
-    radial-gradient(58rem 42rem at 6% -8%, rgba(122, 104, 168, 0.5), transparent 62%),
-    radial-gradient(56rem 44rem at 100% 10%, rgba(42, 138, 156, 0.42), transparent 62%),
-    radial-gradient(46rem 32rem at 55% 118%, rgba(139, 92, 246, 0.14), transparent 60%),
-    linear-gradient(165deg, #3a3552 0%, #2c313c 42%, #2e3940 70%, #31474f 100%);
-  background-size:
-    100% auto,
-    1920px 1080px,
-    760px 760px,
-    auto, auto, auto, auto;
-  background-position:
-    center top,
-    center center,
-    -40px 22%,
-    0 0, 0 0, 0 0, 0 0;
-  background-repeat: no-repeat;
-  background-attachment: fixed;
-  color: #eef0f6;
-}
-
-/* Frosted glass card */
-.glass {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  backdrop-filter: blur(18px);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
-}
-
-/* Glass card with a subtle top-lit vertical sheen (survey / wallet cards) */
-.glass-card {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.035));
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(18px);
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.25);
-}
-
-.glass-hover {
-  transition:
-    transform 0.3s ease,
-    border-color 0.3s ease,
-    box-shadow 0.3s ease;
-}
-
-.glass-hover:hover {
-  transform: translateY(-3px);
-  border-color: rgba(167, 139, 250, 0.45);
-  box-shadow: 0 12px 40px rgba(105, 56, 239, 0.28);
-}
-
-/* Gradient icon tile with a fake-3D specular highlight */
-.icon-tile {
-  background: linear-gradient(135deg, #a78bfa, #6938ef 55%, #3b1e94);
-  box-shadow:
-    inset 0 1px 1px rgba(255, 255, 255, 0.5),
-    0 10px 24px rgba(105, 56, 239, 0.45);
-}
-
-/* Colorful dotted overlay for hero-style banners (fades in toward the right, like the mockup) */
-.dots-pattern {
-  background-image:
-    radial-gradient(rgba(255, 255, 255, 0.5) 1.1px, transparent 1.5px),
-    radial-gradient(rgba(196, 168, 250, 0.55) 1.1px, transparent 1.5px),
-    radial-gradient(rgba(110, 231, 213, 0.5) 1.1px, transparent 1.5px);
-  background-size:
-    18px 18px,
-    18px 18px,
-    18px 18px;
-  background-position:
-    0 0,
-    6px 6px,
-    12px 2px;
-  mask-image: linear-gradient(90deg, transparent 10%, rgba(0, 0, 0, 0.55) 45%, #000 78%);
-  -webkit-mask-image: linear-gradient(90deg, transparent 10%, rgba(0, 0, 0, 0.55) 45%, #000 78%);
-}
-
-/* ---------- Landing hero: money-plane scene ---------- */
-
-/* SVG child elements need fill-box transform boxes for rotation origins */
-.mp-plane,
-.mp-cloud,
-.mp-prop,
-.mp-bill,
-.mp-bill-flutter,
-.mp-scarf,
-.mp-puff,
-.mp-speed,
-.mp-twinkle {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-/* Gentle flying bob with a slight pitch */
-.mp-plane {
-  animation: mp-bob 4.6s ease-in-out infinite;
-}
-@keyframes mp-bob {
-  0%,
-  100% {
-    transform: translateY(0) rotate(0deg);
-  }
-  50% {
-    transform: translateY(-16px) rotate(2.2deg);
-  }
-}
-
-/* Propeller spin (vertical flicker reads as rotation from the side) */
-.mp-prop {
-  animation: mp-prop 0.18s linear infinite;
-}
-@keyframes mp-prop {
-  0% {
-    transform: scaleY(1);
-    opacity: 0.9;
-  }
-  50% {
-    transform: scaleY(0.15);
-    opacity: 0.45;
-  }
-  100% {
-    transform: scaleY(1);
-    opacity: 0.9;
-  }
-}
-
-/* Clouds drifting sideways */
-.mp-cloud {
-  animation: mp-drift ease-in-out infinite alternate;
-}
-@keyframes mp-drift {
-  from {
-    transform: translateX(-26px);
-  }
-  to {
-    transform: translateX(26px);
-  }
-}
-
-/* Bills fluttering out of the bag and raining down */
-.mp-bill {
-  position: relative;
-  animation: mp-fall linear infinite;
-}
-@keyframes mp-fall {
-  0% {
-    transform: translate(0, 0) rotate(0deg);
-    opacity: 0;
-  }
-  6% {
-    opacity: 1;
-  }
-  70% {
-    opacity: 1;
-  }
-  100% {
-    transform: translate(var(--dx, 40px), 400px) rotate(var(--rot, 400deg));
-    opacity: 0;
-  }
-}
-.mp-bill-flutter {
-  animation: mp-flutter 0.85s ease-in-out infinite alternate;
-}
-@keyframes mp-flutter {
-  from {
-    transform: rotate(-24deg) scaleX(1);
-  }
-  to {
-    transform: rotate(22deg) scaleX(0.72);
-  }
-}
-
-/* Scarf fluttering in the wind */
-.mp-scarf {
-  animation: mp-scarf 0.7s ease-in-out infinite alternate;
-}
-@keyframes mp-scarf {
-  from {
-    transform: rotate(-4deg) translateX(0);
-  }
-  to {
-    transform: rotate(7deg) translateX(-7px);
-  }
-}
-
-/* Contrail puffs fading behind the tail */
-.mp-puff {
-  animation: mp-puff 1.5s ease-out infinite;
-}
-@keyframes mp-puff {
-  0% {
-    transform: translateX(0) scale(0.5);
-    opacity: 0.55;
-  }
-  100% {
-    transform: translateX(-46px) scale(1.5);
-    opacity: 0;
-  }
-}
-
-/* Speed lines streaking past */
-.mp-speed {
-  stroke-dasharray: 26 60;
-  animation: mp-speed 1.1s linear infinite;
-  opacity: 0;
-}
-@keyframes mp-speed {
-  0% {
-    stroke-dashoffset: 90;
-    opacity: 0;
-  }
-  25% {
-    opacity: 0.7;
-  }
-  100% {
-    stroke-dashoffset: -40;
-    opacity: 0;
-  }
-}
-
-/* Twinkling stars */
-.mp-twinkle {
-  animation: mp-twinkle 2.6s ease-in-out infinite;
-}
-@keyframes mp-twinkle {
-  0%,
-  100% {
-    opacity: 0.15;
-    transform: scale(0.8);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.25);
-  }
-}
-
-/* CSS-3D flipping coin */
-.coin3d {
-  position: absolute;
-  transform-style: preserve-3d;
-  animation:
-    mp-coin-flip 5s linear infinite,
-    float 5s ease-in-out infinite;
-  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.45));
-}
-.coin-face {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  border-radius: 9999px;
-  font-weight: 800;
-  color: #7a5f2c;
-  background: radial-gradient(circle at 34% 30%, #ffe9a8, #f2c14e 55%, #c68a25);
-  border: 2px solid #a8761c;
-  backface-visibility: hidden;
-}
-.coin-back {
-  transform: rotateY(180deg);
-}
-@keyframes mp-coin-flip {
-  from {
-    transform: rotateY(0deg);
-  }
-  to {
-    transform: rotateY(360deg);
-  }
-}
-
-/* Shimmering gradient headline */
-.text-shine {
-  background-size: 200% auto;
-  animation: mp-shine 5s linear infinite;
-}
-@keyframes mp-shine {
-  to {
-    background-position: 200% center;
   }
 }

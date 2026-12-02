@@ -2,29 +2,43 @@ import jwt from "jsonwebtoken";
 import { cookies } from "next/headers";
 import { prisma } from "./prisma";
 
-const COOKIE_NAME = "ss_token";
-const SECRET = process.env.JWT_SECRET || "dev-secret-change-me";
+export const COOKIE_NAME = "ss_token";
+const DEV_FALLBACK_SECRET = "dev-secret-change-me-local-only";
 
 export type SessionPayload = { uid: number; role: string; tv: number };
 
-export function signToken(payload: SessionPayload) {
-  return jwt.sign(payload, SECRET, { expiresIn: "7d" });
+function getJwtSecret(): string {
+  const configured = (process.env.JWT_SECRET || "").trim();
+  if (process.env.NODE_ENV === "production") {
+    if (!configured || configured.length < 16 || configured.startsWith("change-me")) {
+      throw new Error("JWT_SECRET must be set to a strong random string (16+ chars) in production.");
+    }
+    return configured;
+  }
+  return configured || DEV_FALLBACK_SECRET;
+}
+
+export function signToken(payload: SessionPayload): string {
+  return jwt.sign(payload, getJwtSecret(), { algorithm: "HS256", expiresIn: "7d" });
 }
 
 export function verifyToken(token: string): SessionPayload | null {
   try {
-    return jwt.verify(token, SECRET) as SessionPayload;
+    const decoded = jwt.verify(token, getJwtSecret(), { algorithms: ["HS256"] });
+    if (!decoded || typeof decoded !== "object") return null;
+    const obj = decoded as Partial<SessionPayload>;
+    if (typeof obj.uid !== "number" || typeof obj.role !== "string") return null;
+    return {
+      uid: obj.uid,
+      role: obj.role,
+      tv: typeof obj.tv === "number" ? obj.tv : 0,
+    };
   } catch {
     return null;
   }
 }
 
-/**
- * The version a token was issued under. Cookies minted before `User.tokenVersion`
- * existed carry no `tv` claim; they count as 0, the value every existing row holds,
- * so that addition did not sign the whole site out.
- */
-function tokenVersionOf(session: SessionPayload) {
+function tokenVersionOf(session: SessionPayload): number {
   return typeof session.tv === "number" ? session.tv : 0;
 }
 
@@ -33,6 +47,7 @@ export async function setSessionCookie(token: string) {
   store.set(COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
     path: "/",
     maxAge: 60 * 60 * 24 * 7,
   });
@@ -55,18 +70,10 @@ export async function getSessionUser() {
   if (!session) return null;
   const user = await prisma.user.findUnique({ where: { id: session.uid } });
   if (!user || !user.isActive) return null;
-  // A password change bumps tokenVersion, which retires every cookie issued before
-  // it. The device that made the change is handed a fresh token, so only the other
-  // devices are signed out.
   if (user.tokenVersion !== tokenVersionOf(session)) return null;
   return user;
 }
 
-/**
- * Signs `user` in on this request. The single place a session cookie is minted, so
- * the token version can never be forgotten: pass the row that was just written, so
- * a password change issues a token that matches the new version.
- */
 export async function startSession(user: { id: number; role: string; tokenVersion: number }) {
   await setSessionCookie(signToken({ uid: user.id, role: user.role, tv: user.tokenVersion }));
 }
@@ -77,47 +84,50 @@ export async function requireAdmin() {
   return user;
 }
 
+type HeaderReadable = { get(name: string): string | null };
+
 /**
- * The caller's IP, as reported by the proxy in front of us.
- *
- * Order matters for security. Fraud screening counts accounts and attempts per
- * IP, so a spoofable value defeats it: any client can send its own
- * X-Forwarded-For and proxies *append* to that header rather than replacing it,
- * which makes the first entry attacker-controlled. So we prefer headers only a
- * trusted proxy can set, and fall back to the LAST X-Forwarded-For entry — the
- * one written by the hop closest to us.
+ * Extracts the client IP consistently across API routes and Server Components.
+ * Prefers trusted proxy headers over client-appendable X-Forwarded-For hops.
  */
-export function clientIp(req: Request) {
-  const flyClientIp = req.headers.get("fly-client-ip");
-  if (flyClientIp) return flyClientIp.trim();
+export function clientIpFromHeaders(hdrs: HeaderReadable): string {
+  const flyClientIp = hdrs.get("fly-client-ip");
+  if (flyClientIp && flyClientIp.trim()) return flyClientIp.trim();
 
-  const realIp = req.headers.get("x-real-ip");
-  if (realIp) return realIp.trim();
+  const realIp = hdrs.get("x-real-ip");
+  if (realIp && realIp.trim()) return realIp.trim();
 
-  const forwarded = req.headers.get("x-forwarded-for");
+  const vercelFwd = hdrs.get("x-vercel-forwarded-for");
+  if (vercelFwd) {
+    const first = vercelFwd.split(",")[0]?.trim();
+    if (first) return first;
+  }
+
+  const forwarded = hdrs.get("x-forwarded-for");
   if (forwarded) {
-    const hops = forwarded.split(",").map((h) => h.trim()).filter(Boolean);
+    const hops = forwarded
+      .split(",")
+      .map((h) => h.trim())
+      .filter(Boolean);
     if (hops.length > 0) return hops[hops.length - 1];
   }
 
   return "local";
 }
 
-export function userAgent(req: Request) {
+export function clientIp(req: Request): string {
+  return clientIpFromHeaders(req.headers);
+}
+
+export function userAgent(req: Request): string {
   return req.headers.get("user-agent") || "";
 }
 
-/**
- * Admin suspensions: while `heldUntil` is in the future the user can sign in and
- * see their balance, but cannot earn (surveys, check-ins). Payout requests stay
- * available — the admin release review covers those separately.
- */
-export function isHeld(user: { heldUntil?: Date | null }) {
+export function isHeld(user: { heldUntil?: Date | null }): boolean {
   return !!user.heldUntil && user.heldUntil.getTime() > Date.now();
 }
 
-/** Remaining hold time, phrased for the user-facing banner. */
-export function holdDurationLeft(user: { heldUntil?: Date | null }) {
+export function holdDurationLeft(user: { heldUntil?: Date | null }): string {
   if (!isHeld(user)) return "";
   const ms = (user.heldUntil as Date).getTime() - Date.now();
   const hours = Math.ceil(ms / (60 * 60 * 1000));

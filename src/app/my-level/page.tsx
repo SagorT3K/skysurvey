@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser, isHeld, holdDurationLeft } from "@/lib/auth";
+import { getSessionUser, isHeld } from "@/lib/auth";
 import { getConfig } from "@/lib/config";
 import { getWalletSummary } from "@/lib/ledger";
 import { effectiveSharePercent, levelFromScore, levelProgress } from "@/lib/score";
@@ -10,6 +10,10 @@ import AppFooter from "@/components/AppFooter";
 import LevelsExplainer from "@/components/LevelsExplainer";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = {
+  title: "Trust Level",
+};
 
 const REASON_LABEL: Record<string, string> = {
   signup: "Welcome bonus",
@@ -31,7 +35,6 @@ export default async function MyLevelPage() {
   const config = await getConfig();
   const wallet = await getWalletSummary(user.id);
   const held = isHeld(user);
-  const holdLeft = holdDurationLeft(user);
   const events = await prisma.scoreEvent.findMany({
     where: { userId: user.id },
     orderBy: { createdAt: "desc" },
@@ -43,81 +46,91 @@ export default async function MyLevelPage() {
   const share = effectiveSharePercent(config.reward_share_percent, user.score);
 
   return (
-    <main className="app-dark flex min-h-screen flex-1 flex-col">
+    <main id="main-content" className="flex min-h-screen flex-1 flex-col bg-[#f7f8fa]">
       <AppHeader active="mylevel" balance={wallet.balance} />
 
       <div className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
-        {/* Level and score */}
-        <div className="text-center">
-          <h1 className="text-3xl font-bold text-white">My level</h1>
-          <p className="mt-1 text-slate-400">
-            Your trust score decides your level — and your level decides your survey rate.
+        <div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Trust level</h1>
+          <p className="mt-1 text-sm text-slate-600">
+            Your trust score controls your reward share percentage and cashout review priority.
           </p>
         </div>
 
-        <div className="mt-6 relative overflow-hidden rounded-3xl bg-gradient-to-r from-violet-700 via-brand-700 to-teal-600 p-8 text-center text-white shadow-[0_20px_60px_rgba(105,56,239,0.35)]">
-          <p className="text-sm font-medium text-white/85">Current level</p>
-          <p className="mt-1 text-6xl font-bold">
-            Lv {level}
-            <span className="ml-3 align-middle text-xl font-medium text-white/85">
-              {user.score} pts
-            </span>
-          </p>
-          <div className="mx-auto mt-5 max-w-sm">
-            <div className="flex justify-between text-xs font-medium text-white/85">
-              <span>Level {prog.level}</span>
-              <span>
+        {/* Midnight Hero Card */}
+        <div className="mt-6 rounded-2xl bg-[#0b1220] p-7 text-white shadow-sm">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Current standing
+              </p>
+              <div className="mt-1.5 flex items-baseline gap-3">
+                <span className="font-mono text-4xl font-extrabold text-white">Lv {level}</span>
+                <span className="font-mono text-base font-semibold text-sky-300">
+                  {user.score} pts
+                </span>
+              </div>
+            </div>
+            <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-2 text-right">
+              <p className="text-[11px] font-medium text-slate-300">Survey share</p>
+              <p className="font-mono text-xl font-extrabold text-emerald-400">{share}%</p>
+            </div>
+          </div>
+
+          <div className="mt-6">
+            <div className="flex justify-between text-xs font-medium text-slate-300">
+              <span>Level {prog.level} progress</span>
+              <span className="font-mono tabular-nums">
                 {held
-                  ? "Earning paused while your account is on hold"
-                  : prog.needed - prog.into === 0
-                    ? ""
-                    : `${prog.needed - prog.into} pts to Level ${prog.level + 1}`}
+                  ? "Paused while account is on hold"
+                  : `${prog.remaining} pts to Level ${prog.level + 1}`}
               </span>
             </div>
-            <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-white/20">
+            <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/10">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-cyan-300 to-violet-200"
+                className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400"
                 style={{ width: `${prog.pct}%` }}
               />
             </div>
-            <p className="mt-3 text-sm text-white/85">
-              Your survey share:{" "}
-              <b className="text-white">{share}%</b>{" "}
-              <span className="text-white/70">
-                (base {config.reward_share_percent}% + {(level - 1) * 2}% level bonus)
-              </span>
+            <p className="mt-2.5 text-xs text-slate-400">
+              Base {config.reward_share_percent}% + {(level - 1) * 2}% level bonus
             </p>
           </div>
         </div>
 
-        {/* Score activity */}
+        {/* How Levels Work */}
+        <section className="card-fintech mt-6 rounded-2xl p-6">
+          <h2 className="text-base font-bold text-slate-900">How levels work</h2>
+          <div className="mt-4">
+            <LevelsExplainer score={user.score} baseShare={config.reward_share_percent} />
+          </div>
+        </section>
+
+        {/* Score Audit Trail */}
         <section className="mt-8">
-          <h2 className="text-lg font-bold text-white">Score activity</h2>
-          <p className="mt-1 text-sm text-slate-500">Every point you have earned or lost, and why.</p>
-          <div className="glass mt-4 overflow-hidden rounded-2xl">
+          <h2 className="text-base font-bold text-slate-900">Score activity</h2>
+          <p className="mt-0.5 text-xs text-slate-500">Every trust point earned or deducted.</p>
+          <div className="card-fintech mt-3 overflow-hidden rounded-2xl">
             {events.length === 0 ? (
-              <p className="p-8 text-center text-slate-400">
-                No score events yet — check in daily and complete surveys to build your score.
+              <p className="p-8 text-center text-sm text-slate-500">
+                No score events yet — complete daily check-ins and surveys to build your score.
               </p>
             ) : (
-              <ul className="text-sm">
+              <ul className="divide-y divide-slate-100 text-sm">
                 {events.map((e) => (
-                  <li
-                    key={e.id}
-                    className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3 last:border-0"
-                  >
-                    <span>
-                      <span className="font-medium capitalize text-slate-200">
+                  <li key={e.id} className="flex items-center justify-between gap-3 px-5 py-3.5">
+                    <div>
+                      <p className="font-semibold text-slate-900">
                         {REASON_LABEL[e.reason] ?? e.reason.replaceAll("_", " ")}
-                      </span>
-                      {e.detail && <span className="block text-xs text-slate-500">{e.detail}</span>}
-                    </span>
-                    <span className="flex shrink-0 items-center gap-3">
+                      </p>
+                      {e.detail && <p className="text-xs text-slate-500">{e.detail}</p>}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-3">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 font-mono text-xs font-bold ${
                           e.delta >= 0
-                            ? "bg-emerald-500/15 text-emerald-300"
-                            : "bg-red-500/15 text-red-300"
+                            ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                            : "bg-red-50 text-red-700 ring-1 ring-red-200"
                         }`}
                       >
                         {e.delta >= 0 ? (
@@ -128,22 +141,19 @@ export default async function MyLevelPage() {
                         {e.delta >= 0 ? "+" : ""}
                         {e.delta}
                       </span>
-                      <span className="w-28 text-right text-xs text-slate-500">
-                        {new Date(e.createdAt).toLocaleString()}
+                      <span className="hidden w-32 text-right text-xs tabular-nums text-slate-400 sm:inline">
+                        {new Date(e.createdAt).toLocaleDateString("en-US", {
+                          month: "short",
+                          day: "numeric",
+                          hour: "numeric",
+                          minute: "2-digit",
+                        })}
                       </span>
-                    </span>
+                    </div>
                   </li>
                 ))}
               </ul>
             )}
-          </div>
-        </section>
-
-        {/* How levels work */}
-        <section className="glass mt-8 rounded-2xl p-6">
-          <h2 className="text-lg font-bold text-white">How levels work</h2>
-          <div className="mt-4">
-            <LevelsExplainer score={user.score} />
           </div>
         </section>
       </div>

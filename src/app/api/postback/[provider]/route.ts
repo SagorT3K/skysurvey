@@ -5,23 +5,10 @@ import { getConfig } from "@/lib/config";
 import { attemptForProviderTxn, completeAttempt, reverseAttempt } from "@/lib/ledger";
 import { getProvider, ipAllowed, parsePostback, verifySignature } from "@/lib/providers";
 
-/**
- * Server-to-server callback from a survey router.
- *
- * This route is deliberately unauthenticated — routers call it from their own
- * servers with no session — so the signature check IS the access control. A
- * provider with SIG_MODE=none accepts any caller who can guess a txId, so only
- * leave it off while testing locally, and prefer an IP allowlist as well.
- *
- * Every call is written to PostbackLog before we answer, accepted or not: when a
- * router disputes a payout that log is the only evidence we have.
- */
-
 async function handle(req: Request, providerKey: string) {
   const url = new URL(req.url);
   const query = url.searchParams;
 
-  // Routers vary between GET query strings and POST bodies; accept both.
   if (req.method === "POST") {
     const contentType = req.headers.get("content-type") || "";
     try {
@@ -37,12 +24,18 @@ async function handle(req: Request, providerKey: string) {
         }
       }
     } catch {
-      // Malformed body: fall through and judge on the query string alone.
+      // Malformed body: fall through to query params.
     }
   }
 
   const ip = clientIp(req);
+  const provider = getProvider(providerKey);
+
   const redacted = new URLSearchParams(query);
+  if (provider?.signatureParam && redacted.has(provider.signatureParam)) {
+    redacted.set(provider.signatureParam, "[redacted]");
+  }
+
   const log = async (outcome: string, extra: Record<string, unknown> = {}) =>
     prisma.postbackLog.create({
       data: {
@@ -54,7 +47,6 @@ async function handle(req: Request, providerKey: string) {
       },
     });
 
-  const provider = getProvider(providerKey);
   if (!provider) {
     await log("unknown_provider");
     return NextResponse.json({ error: "Unknown provider" }, { status: 404 });
@@ -94,25 +86,21 @@ async function handle(req: Request, providerKey: string) {
       provider: provider.key,
       providerTxId: parsed.providerTxId,
     });
-    // A completion the router priced at (near-)zero still lands as "credited" —
-    // the attempt and the ledger stay consistent, but a plain "credited" row hides
-    // the fact that the user got nothing, so flag it for support in the log.
     const zeroPayout = result.ok && !result.duplicate && result.coins === 0;
     await log(result.duplicate ? "duplicate" : "credited", {
       txId: parsed.txId,
       payoutCents: result.payoutCents,
       coins: result.coins,
-      // A follow-on is another completion from the same wall session — exactly the
-      // case that used to be dropped as a duplicate because our sub id repeats.
-      note: result.followOn ? "extra completion in the same wall session" : zeroPayout ? "zero payout from router" : "",
+      note: result.followOn
+        ? "extra completion in the same wall session"
+        : zeroPayout
+          ? "zero payout from router"
+          : "",
     });
     return NextResponse.json({ ok: true, duplicate: result.duplicate, coins: result.coins });
   }
 
   if (parsed.kind === "reversal") {
-    // Inside a wall session the reversal names the router's transaction, which is
-    // not necessarily the attempt our repeated sub id points at, so prefer the row
-    // we actually credited that transaction to.
     const creditedAttemptId = parsed.providerTxId
       ? await attemptForProviderTxn(provider.key, parsed.providerTxId)
       : null;
@@ -151,5 +139,3 @@ export async function POST(req: Request, { params }: { params: Promise<{ provide
   const { provider } = await params;
   return handle(req, provider);
 }
-
-

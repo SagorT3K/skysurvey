@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
-import { creditCoins } from "@/lib/ledger";
 import { addScore } from "@/lib/score";
 import { notify } from "@/lib/notify";
+import { sendMail } from "@/lib/mailer";
+import { methodLabel } from "@/lib/redeem";
+import { redeemPaidEmail, redeemRejectedEmail } from "@/lib/emails";
 
-// The admin reviews each request manually and either releases the payment
-// ("paid" — shown to the user as Success) or rejects it (coins refunded).
 const ACTIONS = ["paid", "reject"] as const;
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -15,43 +15,75 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const { id } = await params;
   const redeemId = Number(id);
+  if (!Number.isInteger(redeemId) || redeemId <= 0) {
+    return NextResponse.json({ error: "Invalid redeem id" }, { status: 400 });
+  }
+
   const body = await req.json().catch(() => null);
-  const action = String(body?.action);
-  const note = String(body?.note || "");
+  const action = String(body?.action || "");
+  const note = String(body?.note || "").trim().slice(0, 300);
   if (!ACTIONS.includes(action as (typeof ACTIONS)[number])) {
     return NextResponse.json({ error: "action must be paid | reject" }, { status: 400 });
   }
 
-  const redeem = await prisma.redeemRequest.findUnique({ where: { id: redeemId } });
-  if (!redeem) return NextResponse.json({ error: "Redeem request not found" }, { status: 404 });
+  const nextStatus = action === "paid" ? "paid" : "rejected";
 
-  if (redeem.status === "paid") {
-    return NextResponse.json({ error: "Already released" }, { status: 409 });
-  }
-  if (action === "reject" && redeem.status === "rejected") {
-    return NextResponse.json({ error: "Already rejected" }, { status: 409 });
-  }
+  const outcome = await prisma.$transaction(async (tx) => {
+    const existing = await tx.redeemRequest.findUnique({
+      where: { id: redeemId },
+      include: { user: { select: { id: true, email: true, referredById: true } } },
+    });
+    if (!existing) return { state: "not_found" as const };
+    if (existing.status !== "pending" && existing.status !== "approved") {
+      return { state: "already_processed" as const, currentStatus: existing.status };
+    }
 
-  const status = action === "paid" ? "paid" : "rejected";
+    const updated = await tx.redeemRequest.updateMany({
+      where: { id: redeemId, status: { in: ["pending", "approved"] } },
+      data: { status: nextStatus, adminNote: note, processedAt: new Date() },
+    });
+    if (updated.count === 0) {
+      return { state: "already_processed" as const, currentStatus: existing.status };
+    }
 
-  await prisma.redeemRequest.update({
-    where: { id: redeem.id },
-    data: { status, adminNote: note, processedAt: new Date() },
+    if (action === "reject") {
+      await tx.coinTransaction.create({
+        data: {
+          userId: existing.userId,
+          type: "reversal",
+          category: "redeem_refund",
+          coins: existing.coins,
+          description: `Redeem request #${existing.id} rejected`,
+        },
+      });
+    }
+
+    await tx.activityLog.create({
+      data: {
+        userId: admin.id,
+        event: "admin_action",
+        detail: `redeem #${existing.id} ${action} (user ${existing.userId}, ${existing.coins} coins)`,
+      },
+    });
+
+    return { state: "ok" as const, redeem: existing };
   });
 
-  if (action === "reject") {
-    // Give the coins back to the user's balance.
-    await creditCoins({
-      userId: redeem.userId,
-      type: "reversal",
-      category: "redeem_refund",
-      coins: redeem.coins,
-      description: `Redeem request #${redeem.id} rejected`,
-    });
+  if (outcome.state === "not_found") {
+    return NextResponse.json({ error: "Redeem request not found" }, { status: 404 });
+  }
+  if (outcome.state === "already_processed") {
+    return NextResponse.json(
+      { error: `Already ${outcome.currentStatus}` },
+      { status: 409 },
+    );
   }
 
+  const { redeem } = outcome;
+  const amountUsd = `$${(redeem.amountCents / 100).toFixed(2)}`;
+  const friendlyMethod = methodLabel(redeem.method);
+
   if (action === "paid") {
-    // A successful redemption is proof of good standing: +5 trust score.
     await addScore({
       userId: redeem.userId,
       delta: 5,
@@ -59,72 +91,67 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       detail: `Redeem request #${redeem.id} released`,
     });
 
-    // Payout method decides the message: voucher code for gift cards; anything else
-    // is a retired method on a historic row ("paypal" / "crypto_*") — keep the
-    // message truthful to where the money actually went.
     if (redeem.method.startsWith("giftcard_")) {
       await notify({
         userId: redeem.userId,
         type: "voucher",
-        title: "Your gift card has arrived! 🎁",
-        body: `Your $${(redeem.amountCents / 100).toFixed(2)} gift card code was sent to ${redeem.destination}.`,
+        title: `Your ${amountUsd} gift card was released`,
+        body: `${friendlyMethod} was sent to ${redeem.destination}.${note ? ` Note: ${note}` : ""}`,
       });
     } else {
-      const where =
-        redeem.method === "paypal"
-          ? `to your PayPal (${redeem.destination})`
-          : `to your wallet (${redeem.destination})`;
       await notify({
         userId: redeem.userId,
         type: "payout",
-        title: "Payment sent! 💸",
-        body: `$${(redeem.amountCents / 100).toFixed(2)} was sent ${where}.`,
+        title: `Payment of ${amountUsd} sent`,
+        body: `Sent via ${friendlyMethod} to ${redeem.destination}.`,
       });
     }
 
-    // Referrer trust bonus lands only on the referred user's FIRST released
-    // redemption — paying per signup would reward bot-made referrals.
     const paidCount = await prisma.redeemRequest.count({
       where: { userId: redeem.userId, status: "paid" },
     });
-    if (paidCount === 1) {
-      const referred = await prisma.user.findUnique({
-        where: { id: redeem.userId },
-        select: { referredById: true },
+    if (paidCount === 1 && redeem.user.referredById) {
+      await addScore({
+        userId: redeem.user.referredById,
+        delta: 5,
+        reason: "referral_first_redeem",
+        detail: `Referred user ${redeem.userId} completed their first redemption`,
       });
-      if (referred?.referredById) {
-        await addScore({
-          userId: referred.referredById,
-          delta: 5,
-          reason: "referral_first_redeem",
-          detail: `Referred user ${redeem.userId} completed their first redemption`,
-        });
-        await notify({
-          userId: referred.referredById,
-          type: "referral",
-          title: "Referral bonus earned! 🤝",
-          body: "Someone you invited completed their first paid redemption — +5 trust score.",
-        });
-      }
+      await notify({
+        userId: redeem.user.referredById,
+        type: "referral",
+        title: "Referral trust bonus earned",
+        body: "Someone you invited completed their first paid redemption (+5 trust score).",
+      });
     }
-  }
 
-  if (action === "reject") {
+    const emailMsg = redeemPaidEmail({ methodLabel: friendlyMethod, amountUsd, note });
+    await sendMail({
+      to: redeem.user.email,
+      subject: `Your ${amountUsd} ${friendlyMethod} reward is ready`,
+      text: emailMsg.text,
+      html: emailMsg.html,
+    }).catch(() => {});
+  } else {
     await notify({
       userId: redeem.userId,
       type: "payout",
-      title: "Redeem request rejected",
-      body: `Request #${redeem.id} was rejected and your ${redeem.coins} coins were refunded.`,
+      title: "Redeem request rejected & refunded",
+      body: `Request #${redeem.id} was rejected and ${redeem.coins} coins were refunded.${note ? ` Reason: ${note}` : ""}`,
     });
+
+    const emailMsg = redeemRejectedEmail({
+      coins: redeem.coins,
+      methodLabel: friendlyMethod,
+      note,
+    });
+    await sendMail({
+      to: redeem.user.email,
+      subject: "Your SkySurvey redemption was refunded",
+      text: emailMsg.text,
+      html: emailMsg.html,
+    }).catch(() => {});
   }
 
-  await prisma.activityLog.create({
-    data: {
-      userId: admin.id,
-      event: "admin_action",
-      detail: `redeem #${redeem.id} ${action} (user ${redeem.userId}, ${redeem.coins} coins)`,
-    },
-  });
-
-  return NextResponse.json({ ok: true, status });
+  return NextResponse.json({ ok: true, status: nextStatus });
 }

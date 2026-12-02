@@ -1,64 +1,48 @@
 import LegalPage, { Section } from "@/components/LegalPage";
+import { SUPPORT_EMAIL } from "@/lib/site";
 
-export const metadata = { title: "Cookie Policy — SkySurvey" };
+export const metadata = { title: "Cookie Policy" };
 
 export default function CookiesPage() {
   return (
-    <LegalPage title="Cookie Policy" updated="September 2, 2026">
+    <LegalPage title="Cookie Policy" updated="December 2026">
       <p>
-        This policy explains how SkySurvey uses cookies and similar technologies, and how you can
-        control them. For details on how we handle personal data generally, see our{" "}
-        <a href="/privacy" className="font-semibold text-brand-700 underline">Privacy Policy</a>.
+        This policy explains how SkySurvey uses cookies and local storage. For general data
+        practices, see our{" "}
+        <a href="/privacy" className="font-semibold text-brand-600 underline">
+          Privacy Policy
+        </a>
+        .
       </p>
 
-      <Section heading="1. What are cookies?">
-        <p>
-          Cookies are small text files stored on your device. We also use similar technologies such
-          as localStorage. Together they help websites work, remember preferences, and measure how
-          they are used.
-        </p>
-      </Section>
-
-      <Section heading="2. Categories we use">
-        <ul className="list-disc space-y-3 pl-5">
+      <Section heading="1. Categories we use">
+        <ul className="list-disc space-y-2 pl-5">
           <li>
-            <b>Strictly necessary (always active).</b> Required for the site to function: your login
-            session cookie (<code className="rounded bg-brand-100 px-1.5 py-0.5 text-xs">ss_token</code>),
-            security and fraud-prevention signals, and your cookie-consent choice. These cannot be
-            switched off.
+            <strong>Strictly necessary (always active):</strong> your HTTP-only authentication cookie (
+            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-800">
+              ss_token
+            </code>
+            ), fraud-prevention signals, and your cookie-consent choice.
           </li>
           <li>
-            <b>Analytics (optional).</b> Help us understand which pages are used so we can improve
-            the Service. Data is aggregated where possible.
-          </li>
-          <li>
-            <b>Preference (optional).</b> Remember choices such as your display settings.
+            <strong>Preferences (optional):</strong> remembers UI filters and survey session tracking
+            in browser sessionStorage while you complete a survey.
           </li>
         </ul>
       </Section>
 
-      <Section heading="3. Managing cookies">
+      <Section heading="2. Third-party partner cookies">
         <p>
-          When you first visit, a banner lets you accept all cookies or essential-only; you can
-          change your choice any time by clearing site data in your browser. You can also block or
-          delete cookies through your browser settings — but note that removing strictly necessary
-          cookies will prevent you from signing in and using SkySurvey.
+          When you start a survey, you visit a research partner&apos;s site (such as CPX Research),
+          which sets its own cookies under its own privacy policy.
         </p>
       </Section>
 
-      <Section heading="4. Third-party cookies">
-        <p>
-          When you click a survey you may leave SkySurvey and visit a research partner&apos;s website,
-          which may set its own cookies under its own policy. We recommend reviewing partner privacy
-          notices before completing surveys.
-        </p>
-      </Section>
-
-      <Section heading="5. Contact">
+      <Section heading="3. Contact">
         <p>
           Questions? Email{" "}
-          <a href="mailto:privacy@skysurvey.com" className="font-semibold text-brand-700 underline">
-            privacy@skysurvey.com
+          <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-brand-600 underline">
+            {SUPPORT_EMAIL}
           </a>
           .
         </p>

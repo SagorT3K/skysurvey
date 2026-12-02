@@ -3,44 +3,58 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 
+const CONSENT_KEY = "skysurvey.cookie_consent";
+
 export default function CookieConsent() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
-    if (!localStorage.getItem("ss_cookie_consent")) setVisible(true);
+    try {
+      if (!localStorage.getItem(CONSENT_KEY)) {
+        const frame = requestAnimationFrame(() => setVisible(true));
+        return () => cancelAnimationFrame(frame);
+      }
+    } catch {
+      // ignore storage errors
+    }
   }, []);
-
-  function decide(choice: "all" | "essential") {
-    localStorage.setItem("ss_cookie_consent", choice);
-    setVisible(false);
-  }
 
   if (!visible) return null;
 
+  function choose(value: "essential" | "all") {
+    try {
+      localStorage.setItem(CONSENT_KEY, value);
+    } catch {
+      // ignore
+    }
+    setVisible(false);
+  }
+
   return (
-    <div className="fixed inset-x-0 bottom-0 z-50 border-t border-brand-300 bg-white p-4 shadow-[0_-4px_24px_rgba(0,0,0,0.12)]">
-      <div className="mx-auto flex max-w-6xl flex-col items-start gap-3 sm:flex-row sm:items-center">
-        <p className="flex-1 text-sm text-stone-700">
-          We use cookies to keep SkySurvey working, measure traffic, and prevent fraud. See our{" "}
-          <Link href="/cookies" className="font-semibold text-brand-700 underline">
-            Cookie Policy
-          </Link>{" "}
-          and{" "}
-          <Link href="/privacy" className="font-semibold text-brand-700 underline">
-            Privacy Policy
+    <div
+      role="region"
+      aria-label="Cookie preferences"
+      className="fixed inset-x-0 bottom-4 z-50 mx-auto max-w-4xl px-4"
+    >
+      <div className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-lg sm:flex-row sm:items-center">
+        <p className="text-xs leading-relaxed text-slate-600">
+          We use essential session cookies to keep your account secure and remember your preferences.{" "}
+          <Link href="/cookies" className="font-semibold text-brand-600 hover:underline">
+            Cookie policy
           </Link>
-          .
         </p>
-        <div className="flex gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button
-            onClick={() => decide("essential")}
-            className="rounded-lg border border-brand-300 px-4 py-2 text-sm font-medium text-brand-800 hover:bg-brand-50"
+            type="button"
+            onClick={() => choose("essential")}
+            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50"
           >
             Essential only
           </button>
           <button
-            onClick={() => decide("all")}
-            className="rounded-lg bg-brand-700 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-800"
+            type="button"
+            onClick={() => choose("all")}
+            className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-slate-800"
           >
             Accept all
           </button>

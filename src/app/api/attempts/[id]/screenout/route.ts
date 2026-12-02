@@ -1,18 +1,27 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser } from "@/lib/auth";
+import { demoSurveysAllowed } from "@/lib/providers";
 
-// Demo-only path that stands in for a router sending the user back with a
-// "screened out" status. Marks the attempt and sends the user to the feedback
-// page, where the screenout is acknowledged (−5 trust score) and rated.
-export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { id } = await params;
-  const attempt = await prisma.surveyAttempt.findUnique({ where: { id: Number(id) } });
+  const attemptId = Number(id);
+  if (!Number.isInteger(attemptId) || attemptId <= 0) {
+    return NextResponse.json({ error: "Invalid attempt ID" }, { status: 400 });
+  }
+
+  const attempt = await prisma.surveyAttempt.findUnique({
+    where: { id: attemptId },
+    include: { survey: { select: { provider: true } } },
+  });
   if (!attempt || attempt.userId !== user.id) {
     return NextResponse.json({ error: "Attempt not found" }, { status: 404 });
+  }
+  if (attempt.survey.provider !== "mock" || !demoSurveysAllowed()) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
   if (attempt.status !== "started") {
     return NextResponse.json({ error: "Attempt already finished" }, { status: 409 });

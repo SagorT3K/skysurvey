@@ -4,16 +4,21 @@ import { startSession, clientIp, userAgent } from "@/lib/auth";
 import { getConfig } from "@/lib/config";
 import { creditCoins } from "@/lib/ledger";
 import { notify } from "@/lib/notify";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { codeMatches } from "@/lib/signup-verify";
 
 const MAX_VERIFY_ATTEMPTS = 5;
 
-/**
- * Step 2 of signup: confirm the emailed 6-digit code and create the account.
- * Wrong guesses are counted and capped so the code cannot be brute-forced;
- * after too many misses the user must request a fresh code.
- */
 export async function POST(req: Request) {
+  const ip = clientIp(req);
+  const rl = checkRateLimit(`signup-verify:ip:${ip}`, { limit: 20, windowMs: 15 * 60 * 1000 });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Too many verification attempts. Wait ${rl.retryAfterSec}s.` },
+      { status: 429 },
+    );
+  }
+
   const body = await req.json().catch(() => null);
   const email = String(body?.email || "").trim().toLowerCase();
   const code = String(body?.code || "").trim();
@@ -66,26 +71,20 @@ export async function POST(req: Request) {
   }
 
   const config = await getConfig();
-  const ip = clientIp(req);
 
   let referrer: { id: number } | null = null;
   if (pending.referralCode) {
     referrer = await prisma.user.findUnique({
       where: { referralCode: pending.referralCode },
+      select: { id: true },
     });
   }
 
-  // Signups from an IP that already hosts several accounts are the single
-  // strongest fraud signal routers act on, so record it — but only flag when an
-  // admin asked for a cap. max_accounts_per_ip = 0 (the default) is unlimited,
-  // because families and mobile users legitimately share one connection.
   const sameIpCount =
     ip && ip !== "local" ? await prisma.user.count({ where: { signupIp: ip } }) : 0;
   const selfReferral = referrer?.id !== undefined && sameIpCount > 0;
   const overIpCap = config.max_accounts_per_ip > 0 && sameIpCount >= config.max_accounts_per_ip;
 
-  // Every account gets a unique, searchable username — derived from the chosen
-  // display name or the email prefix, with a numeric suffix when taken.
   const base =
     String(pending.username || email.split("@")[0])
       .toLowerCase()
@@ -122,20 +121,19 @@ export async function POST(req: Request) {
       description: "Signup bonus",
     });
   }
-  // A referral bonus is only paid when the invite came from a different connection —
-  // otherwise the referral programme just pays people to make second accounts.
+
   if (referrer && config.referral_bonus_coins > 0 && !selfReferral) {
     await creditCoins({
       userId: referrer.id,
       type: "referral",
       coins: config.referral_bonus_coins,
-      description: `Referral bonus for inviting ${email}`,
+      description: `Referral bonus for inviting ${username}`,
     });
     await notify({
       userId: referrer.id,
       type: "referral",
-      title: "A friend joined with your link! 🎉",
-      body: `${username} signed up using your referral — coins are on the way.`,
+      title: "A friend joined with your link",
+      body: `${username} joined SkySurvey using your referral link (+${config.referral_bonus_coins} coins).`,
     });
   }
 

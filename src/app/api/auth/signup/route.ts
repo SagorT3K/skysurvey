@@ -3,47 +3,63 @@ import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { clientIp, userAgent } from "@/lib/auth";
 import { sendMail } from "@/lib/mailer";
-import {
-  newCode,
-  hashCode,
-  domainAcceptsMail,
-  verificationEmail,
-} from "@/lib/signup-verify";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { verifyTurnstile } from "@/lib/turnstile";
+import { isValidCountryCode } from "@/lib/countries";
+import { newCode, hashCode, domainAcceptsMail, verificationEmail } from "@/lib/signup-verify";
 
 export const CODE_TTL_MINUTES = 15;
 const RESEND_COOLDOWN_SECONDS = 60;
 const MAX_SENDS_PER_HOUR = 5;
 
-/**
- * Step 1 of signup: validate the details, then email a 6-digit code. No user row
- * is created here — the account only exists after the code is confirmed at
- * /api/auth/signup/verify, so fake addresses can never create accounts.
- */
 export async function POST(req: Request) {
   const body = await req.json().catch(() => null);
   const email = String(body?.email || "").trim().toLowerCase();
   const password = String(body?.password || "");
   const country = String(body?.country || "").trim();
-  const usernameRaw = String(body?.username || "").trim();
+  const usernameRaw = String(body?.username || "").trim().slice(0, 40);
   const ref = String(body?.ref || "").trim();
+  const turnstileToken = String(body?.turnstileToken || "");
+
+  const ip = clientIp(req);
+
+  const rl = checkRateLimit(`signup:ip:${ip}`, { limit: 15, windowMs: 60 * 60 * 1000 });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many sign-up attempts from this connection. Please try again later." },
+      { status: 429, headers: { "Retry-After": String(rl.retryAfterSec) } },
+    );
+  }
 
   if (!email || !password || !country) {
     return NextResponse.json(
-      { error: "Email, password and country are required" },
+      { error: "Email, password, and country are required" },
       { status: 400 },
     );
   }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return NextResponse.json({ error: "Invalid email address" }, { status: 400 });
+    return NextResponse.json({ error: "Please enter a valid email address" }, { status: 400 });
   }
-  if (password.length < 6) {
+  if (!isValidCountryCode(country)) {
+    return NextResponse.json({ error: "Please select a supported country" }, { status: 400 });
+  }
+  if (password.length < 8) {
     return NextResponse.json(
-      { error: "Password must be at least 6 characters" },
+      { error: "Password must be at least 8 characters" },
+      { status: 400 },
+    );
+  }
+  if (password.length > 128) {
+    return NextResponse.json(
+      { error: "Password cannot exceed 128 characters" },
       { status: 400 },
     );
   }
 
-  const ip = clientIp(req);
+  const ts = await verifyTurnstile(turnstileToken, ip);
+  if (!ts.ok) {
+    return NextResponse.json({ error: ts.error || "Verification failed" }, { status: 400 });
+  }
 
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
@@ -55,7 +71,7 @@ export async function POST(req: Request) {
 
   if (!(await domainAcceptsMail(email))) {
     return NextResponse.json(
-      { error: "This email address does not look deliverable. Please use a real inbox." },
+      { error: "This email domain cannot receive mail. Please use a real inbox." },
       { status: 400 },
     );
   }

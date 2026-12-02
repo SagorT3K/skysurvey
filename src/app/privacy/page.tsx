@@ -1,89 +1,57 @@
 import LegalPage, { Section } from "@/components/LegalPage";
+import { SUPPORT_EMAIL } from "@/lib/site";
 
-export const metadata = { title: "Privacy Policy — SkySurvey" };
+export const metadata = { title: "Privacy Policy" };
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="September 2, 2026">
+    <LegalPage title="Privacy Policy" updated="December 2026">
       <p>
-        SkySurvey (“we”, “us”) respects your privacy. This policy explains what personal data we
-        collect, why we collect it, how we use and share it, and the rights you have. It applies to
-        users in the US, UK, Canada, France and all other countries where the Service is available.
-        For UK/EU users, this policy also serves as our GDPR notice; for California residents, it
-        covers CCPA/CPRA rights.
+        SkySurvey (&ldquo;we&rdquo;, &ldquo;us&rdquo;) respects your privacy. This policy explains
+        what personal data we collect, why we collect it, how we use and share it, and the rights
+        you have. For UK/EU users, this policy serves as our GDPR notice; for California residents,
+        it covers CCPA/CPRA rights.
       </p>
 
       <Section heading="1. Data we collect">
         <ul className="list-disc space-y-2 pl-5">
-          <li><b>Account data:</b> email address, display name, password (hashed), country of residence.</li>
-          <li><b>Reward data:</b> coin balance and transaction history, redemption requests.</li>
-          <li><b>Survey data:</b> profile answers and qualification responses you provide, and information returned by our research partners about surveys you start or complete.</li>
-          <li><b>Technical data:</b> IP address, browser/device type, approximate location derived from IP, and fraud-prevention signals such as VPN/proxy detection. We do not knowingly collect data from anyone under 18.</li>
+          <li><strong>Account data:</strong> email address, display name, password (hashed), country of residence.</li>
+          <li><strong>Reward data:</strong> coin balance, ledger transactions, and gift card redemption requests.</li>
+          <li><strong>Survey data:</strong> optional demographic fields and qualification/completion outcomes reported by market research partners.</li>
+          <li><strong>Technical data:</strong> IP address, browser user-agent, and anti-fraud signals (VPN/proxy/duplicate-account protection). We do not knowingly collect data from anyone under 18.</li>
         </ul>
       </Section>
 
       <Section heading="2. How we use your data">
         <ul className="list-disc space-y-2 pl-5">
-          <li>To create and manage your account and calculate your rewards.</li>
-          <li>To match you with suitable surveys and pass necessary profile data (such as country and demographics) to survey partners so they can present relevant surveys.</li>
-          <li>To detect and prevent fraud, duplicate accounts, and survey abuse.</li>
-          <li>To process redemptions and provide support.</li>
-          <li>To comply with legal obligations.</li>
+          <li>To operate your account, calculate rewards, and prevent double-crediting or abuse.</li>
+          <li>To match you with eligible surveys from configured research partners such as CPX Research.</li>
+          <li>To review and fulfill digital gift card redemptions and provide member support.</li>
         </ul>
-        <p>
-          Our legal bases for UK/EU users: performance of a contract (operating your account and
-          rewards), legitimate interests (fraud prevention, service improvement), and consent (e.g.
-          optional cookies, marketing communications).
-        </p>
       </Section>
 
       <Section heading="3. Sharing">
         <p>
-          We share limited data with: <b>market research partners</b> (survey routers and panels) who
-          need it to route you to surveys and validate completions; <b>payment providers</b> (gift card
-          issuers) to deliver your rewards; and <b>service providers</b> hosting our infrastructure.
-          We never sell your personal data, and survey answers you give to partners are governed by
-          their privacy policies — research responses are generally reported in aggregate and are
-          not used to advertise to you individually.
+          We share limited technical and routing identifiers with <strong>market research partners</strong>{" "}
+          to deliver surveys and validate completions, and with transactional infrastructure providers
+          (email delivery and hosting). We never sell your personal data.
         </p>
       </Section>
 
       <Section heading="4. Retention">
         <p>
-          We keep account and transaction data while your account is active and for up to 5 years
-          afterwards to meet tax, fraud-prevention and legal requirements. You may request deletion
-          earlier (see your rights below), subject to these obligations.
+          We retain account and ledger records while your account is active and as needed for
+          fraud-prevention, tax, and dispute audit trails.
         </p>
       </Section>
 
-      <Section heading="5. Your rights">
+      <Section heading="5. Your rights &amp; contact">
         <p>
-          Depending on your location you may have the right to access, correct, export or delete
-          your personal data, object to or restrict certain processing, and withdraw consent. UK/EU
-          users may complain to their data protection authority; California residents may exercise
-          know/delete/opt-out rights without discrimination. To exercise any right, email{" "}
-          <a href="mailto:privacy@skysurvey.com" className="font-semibold text-brand-700 underline">
-            privacy@skysurvey.com
+          You may request access, correction, export, or deletion of your personal data by emailing{" "}
+          <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-brand-600 underline">
+            {SUPPORT_EMAIL}
           </a>
           . We respond within 30 days.
-        </p>
-      </Section>
-
-      <Section heading="6. Security">
-        <p>
-          We use industry-standard measures including encrypted connections (TLS), hashed passwords,
-          and access controls. No system is perfectly secure; please use a unique password for your
-          account.
-        </p>
-      </Section>
-
-      <Section heading="7. Contact">
-        <p>
-          Privacy questions? Contact our privacy team at{" "}
-          <a href="mailto:privacy@skysurvey.com" className="font-semibold text-brand-700 underline">
-            privacy@skysurvey.com
-          </a>
-          .
         </p>
       </Section>
     </LegalPage>

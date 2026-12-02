@@ -1,12 +1,14 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { Hourglass, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Hourglass, ShieldAlert } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { isHeld } from "@/lib/auth";
 import { getConfig } from "@/lib/config";
 import { getWalletSummary } from "@/lib/ledger";
 import { levelFromScore } from "@/lib/score";
 import { relatedAccounts } from "@/lib/fraud";
 import AdminUserActions from "@/components/admin/AdminUserActions";
+import AdminCoinAdjustForm from "@/components/admin/AdminCoinAdjustForm";
 
 export const dynamic = "force-dynamic";
 
@@ -19,20 +21,17 @@ function Demographics({ user }: { user: { [key: string]: string | undefined } })
     { label: "Household income", value: user.householdIncome || "" },
     { label: "Employment", value: user.employment || "" },
     { label: "State / region", value: user.state || "" },
-    // PayPal cashout is retired, but historic accounts may still carry an address —
-    // show it (read-only) so support can see where old payouts went.
-    { label: "PayPal email (legacy)", value: user.paypalEmail || "" },
   ];
   const filled = rows.filter((r) => r.value).length;
   return (
-    <div className="rounded-xl border border-slate-200 bg-white p-4">
+    <div className="card-fintech rounded-2xl p-5">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
           Self-reported demographics
         </h2>
         <span
           className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-            filled === rows.length ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"
+            filled === rows.length ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
           }`}
         >
           {filled}/{rows.length} filled
@@ -42,15 +41,12 @@ function Demographics({ user }: { user: { [key: string]: string | undefined } })
         {rows.map((r) => (
           <div key={r.label} className="flex justify-between gap-3 border-b border-slate-100 pb-1.5">
             <dt className="text-slate-500">{r.label}</dt>
-            <dd className={`text-right font-medium ${r.value ? "text-slate-800" : "text-slate-300"}`}>
+            <dd className={`text-right font-semibold ${r.value ? "text-slate-800" : "text-slate-300"}`}>
               {r.value || "not provided"}
             </dd>
           </div>
         ))}
       </dl>
-      <p className="mt-2 text-xs text-slate-400">
-        Compare these against survey answers when a router disputes a response.
-      </p>
     </div>
   );
 }
@@ -62,35 +58,52 @@ export default async function AdminUserDetailPage({
 }) {
   const { id } = await params;
   const userId = Number(id);
-  if (!Number.isFinite(userId)) notFound();
+  if (!Number.isInteger(userId) || userId <= 0) notFound();
 
   const user = await prisma.user.findUnique({ where: { id: userId } });
   if (!user) notFound();
 
   const config = await getConfig();
-  const [wallet, ledger, attempts, redeems, activity, siblings, scoreEvents] = await Promise.all([
-    getWalletSummary(user.id),
-    prisma.coinTransaction.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 30 }),
-    prisma.surveyAttempt.findMany({ where: { userId }, orderBy: { startedAt: "desc" }, take: 20, include: { survey: true } }),
-    prisma.redeemRequest.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 10 }),
-    prisma.activityLog.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 30 }),
-    relatedAccounts(user.id, user.signupIp),
-    prisma.scoreEvent.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 30 }),
-  ]);
-
-  const started = await prisma.surveyAttempt.aggregate({ where: { userId }, _count: true });
+  const [wallet, ledger, attempts, redeems, activity, siblings, scoreEvents, startedCount] =
+    await Promise.all([
+      getWalletSummary(user.id),
+      prisma.coinTransaction.findMany({ where: { userId }, orderBy: { id: "desc" }, take: 30 }),
+      prisma.surveyAttempt.findMany({
+        where: { userId },
+        orderBy: { startedAt: "desc" },
+        take: 20,
+        include: { survey: true },
+      }),
+      prisma.redeemRequest.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 10 }),
+      prisma.activityLog.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 30 }),
+      relatedAccounts(user.id, user.signupIp),
+      prisma.scoreEvent.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 30 }),
+      prisma.surveyAttempt.count({ where: { userId } }),
+    ]);
 
   return (
-    <div>
+    <div className="mx-auto max-w-6xl space-y-6">
+      <Link
+        href="/admin/users"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900"
+      >
+        <ArrowLeft size={14} aria-hidden="true" />
+        Back to users
+      </Link>
+
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">{user.username || user.email}</h1>
-          <p className="text-sm text-slate-500">
-            {user.email} · {user.country || "unknown country"} · joined{" "}
-            {new Date(user.createdAt).toLocaleDateString()} · ref code{" "}
-            <code className="rounded bg-slate-200 px-1.5 py-0.5 text-xs">{user.referralCode}</code>
+          <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
+            {user.username || user.email}
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {user.email} · {user.country || "unknown"} · joined{" "}
+            {new Date(user.createdAt).toLocaleDateString("en-US")} · ref{" "}
+            <code className="rounded bg-slate-200 px-1.5 py-0.5 font-mono text-xs">
+              {user.referralCode}
+            </code>
           </p>
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 font-mono text-xs text-slate-400">
             Signup IP: {user.signupIp || "not recorded"}
           </p>
         </div>
@@ -98,34 +111,34 @@ export default async function AdminUserDetailPage({
           userId={user.id}
           isActive={user.isActive}
           isFlagged={user.isFlagged}
-          heldUntil={user.heldUntil ? user.heldUntil.toISOString() : null}
+          isHeldNow={isHeld(user)}
         />
       </div>
 
-      {user.heldUntil && new Date(user.heldUntil).getTime() > Date.now() && (
-        <div className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">
-          <p className="flex items-center gap-2 font-semibold text-amber-900">
-            <Hourglass size={17} aria-hidden="true" />
-            Account on hold until {new Date(user.heldUntil).toLocaleString()}
+      {isHeld(user) && user.heldUntil && (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <p className="flex items-center gap-2 font-bold text-amber-900">
+            <Hourglass size={16} aria-hidden="true" />
+            On hold until {new Date(user.heldUntil).toLocaleString("en-US")}
           </p>
           {user.holdReason && <p className="mt-1 text-sm text-amber-800">{user.holdReason}</p>}
         </div>
       )}
 
       {(user.isFlagged || siblings.length > 0) && (
-        <div className="mt-5 rounded-xl border border-amber-300 bg-amber-50 p-4">
-          <p className="flex items-center gap-2 font-semibold text-amber-900">
-            <ShieldAlert size={17} aria-hidden="true" />
-            {user.isFlagged ? "Account under fraud review — payouts blocked" : "Shared signup IP"}
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <p className="flex items-center gap-2 font-bold text-amber-900">
+            <ShieldAlert size={16} aria-hidden="true" />
+            {user.isFlagged ? "Flagged for fraud review — payouts blocked" : "Shared signup IP"}
           </p>
           {user.flagReason && <p className="mt-1 text-sm text-amber-800">{user.flagReason}</p>}
           {siblings.length > 0 && (
             <p className="mt-2 text-sm text-amber-800">
-              Other accounts from {user.signupIp}:{" "}
+              Other accounts on {user.signupIp}:{" "}
               {siblings.map((s, i) => (
                 <span key={s.id}>
                   {i > 0 && ", "}
-                  <Link href={`/admin/users/${s.id}`} className="font-medium underline">
+                  <Link href={`/admin/users/${s.id}`} className="font-semibold underline">
                     {s.email}
                   </Link>
                 </span>
@@ -135,82 +148,61 @@ export default async function AdminUserDetailPage({
         </div>
       )}
 
-      <div className="mt-5 grid gap-4 sm:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {[
-          { label: "Balance", value: `${wallet.balance}`, sub: `$${(wallet.balance * config.coin_rate_cents / 100).toFixed(2)}` },
-          { label: "Withdrawable", value: `${wallet.withdrawable}`, sub: "ready to redeem" },
-          { label: "Trust score", value: `${user.score}`, sub: `Level ${levelFromScore(user.score)}` },
-          { label: "Surveys started", value: `${started._count}`, sub: "lifetime" },
-          { label: "Redemptions", value: `${redeems.length}`, sub: `${redeems.filter((r) => r.status === "paid").length} paid` },
+          {
+            label: "Balance",
+            value: wallet.balance.toLocaleString(),
+            sub: `$${((wallet.balance * config.coin_rate_cents) / 100).toFixed(2)}`,
+          },
+          { label: "Withdrawable", value: wallet.withdrawable.toLocaleString(), sub: "available" },
+          { label: "Trust score", value: String(user.score), sub: `Level ${levelFromScore(user.score)}` },
+          { label: "Attempts", value: String(startedCount), sub: "lifetime" },
+          {
+            label: "Redemptions",
+            value: String(redeems.length),
+            sub: `${redeems.filter((r) => r.status === "paid").length} paid`,
+          },
         ].map((c) => (
-          <div key={c.label} className="rounded-2xl border border-slate-200 bg-white p-4">
-            <p className="text-xs font-medium text-slate-500">{c.label}</p>
-            <p className="mt-1 text-xl font-bold text-slate-900">{c.value}</p>
-            <p className="text-xs text-slate-400">{c.sub}</p>
+          <div key={c.label} className="card-fintech rounded-2xl p-4">
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{c.label}</p>
+            <p className="mt-1 font-mono text-xl font-extrabold text-slate-900">{c.value}</p>
+            <p className="text-xs text-slate-500">{c.sub}</p>
           </div>
         ))}
       </div>
 
-      {/* Trust score history */}
-      <section className="mt-6 rounded-xl border border-slate-200 bg-white p-4">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-          Trust score history
-        </h2>
-        <div className="mt-3 max-h-64 overflow-y-auto text-sm">
-          {scoreEvents.length === 0 && <p className="py-4 text-center text-slate-500">No score events.</p>}
-          <ul className="space-y-1.5">
-            {scoreEvents.map((e) => (
-              <li key={e.id} className="flex items-center justify-between gap-3 border-b border-slate-100 pb-1.5 last:border-0">
-                <span>
-                  <span className="font-medium capitalize text-slate-700">
-                    {e.reason.replaceAll("_", " ")}
-                  </span>
-                  {e.detail && <span className="text-slate-500"> · {e.detail}</span>}
-                </span>
-                <span className="flex shrink-0 items-center gap-3">
-                  <span className={`font-bold ${e.delta >= 0 ? "text-emerald-600" : "text-red-600"}`}>
-                    {e.delta >= 0 ? "+" : ""}
-                    {e.delta}
-                  </span>
-                  <span className="text-xs text-slate-400">{new Date(e.createdAt).toLocaleString()}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+      <AdminCoinAdjustForm userId={user.id} />
 
-      <div className="mt-5">
-        <Demographics
-          user={{
-            gender: user.gender,
-            ageGroup: user.ageGroup,
-            ethnicity: user.ethnicity,
-            education: user.education,
-            householdIncome: user.householdIncome,
-            employment: user.employment,
-            state: user.state,
-            paypalEmail: user.paypalEmail,
-          }}
-        />
-      </div>
+      <Demographics
+        user={{
+          gender: user.gender,
+          ageGroup: user.ageGroup,
+          ethnicity: user.ethnicity,
+          education: user.education,
+          householdIncome: user.householdIncome,
+          employment: user.employment,
+          state: user.state,
+        }}
+      />
 
-      <div className="mt-8 grid gap-6 xl:grid-cols-2">
+      <div className="grid gap-6 xl:grid-cols-2">
         <section>
-          <h2 className="mb-3 text-lg font-bold text-slate-900">Coin ledger</h2>
-          <div className="max-h-96 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+          <h2 className="mb-3 text-base font-bold text-slate-900">Coin ledger</h2>
+          <div className="card-fintech max-h-96 overflow-y-auto rounded-2xl">
             <table className="w-full text-sm">
-              <tbody>
+              <tbody className="divide-y divide-slate-100">
                 {ledger.map((t) => (
-                  <tr key={t.id} className="border-b border-slate-100 last:border-0">
-                    <td className="px-4 py-2.5 capitalize">{t.category || t.type}</td>
-                    <td className="px-4 py-2.5 text-slate-500">{t.description || "—"}</td>
-                    <td className={`px-4 py-2.5 text-right font-semibold ${t.coins >= 0 ? "text-emerald-600" : "text-red-600"}`}>
+                  <tr key={t.id}>
+                    <td className="px-4 py-2.5 capitalize text-slate-700">{t.category || t.type}</td>
+                    <td className="px-4 py-2.5 text-xs text-slate-500">{t.description || "—"}</td>
+                    <td
+                      className={`px-4 py-2.5 text-right font-mono font-bold ${
+                        t.coins >= 0 ? "text-emerald-700" : "text-red-600"
+                      }`}
+                    >
                       {t.coins >= 0 ? "+" : ""}
                       {t.coins}
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-xs text-slate-400">
-                      {new Date(t.createdAt).toLocaleDateString()}
                     </td>
                   </tr>
                 ))}
@@ -225,24 +217,28 @@ export default async function AdminUserDetailPage({
         </section>
 
         <section>
-          <h2 className="mb-3 text-lg font-bold text-slate-900">Survey attempts</h2>
-          <div className="max-h-96 overflow-y-auto rounded-xl border border-slate-200 bg-white">
+          <h2 className="mb-3 text-base font-bold text-slate-900">Survey attempts</h2>
+          <div className="card-fintech max-h-96 overflow-y-auto rounded-2xl">
             <table className="w-full text-sm">
-              <tbody>
+              <tbody className="divide-y divide-slate-100">
                 {attempts.map((a) => (
-                  <tr key={a.id} className="border-b border-slate-100 last:border-0">
+                  <tr key={a.id}>
                     <td className="px-4 py-2.5 text-slate-700">{a.survey.title}</td>
                     <td className="px-4 py-2.5">
                       <span
                         className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                          a.status === "completed" ? "bg-emerald-100 text-emerald-700" : a.status === "reversed" ? "bg-red-100 text-red-600" : "bg-slate-100 text-slate-600"
+                          a.status === "completed"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : a.status === "reversed"
+                              ? "bg-red-50 text-red-700"
+                              : "bg-slate-100 text-slate-600"
                         }`}
                       >
                         {a.status}
                       </span>
                     </td>
-                    <td className="px-4 py-2.5 text-right text-xs text-slate-400">
-                      {a.coinsCredited} coins · ${a.cpiCents / 100}
+                    <td className="px-4 py-2.5 text-right font-mono text-xs text-slate-500">
+                      {a.coinsCredited} coins · ${(a.cpiCents / 100).toFixed(2)}
                     </td>
                   </tr>
                 ))}
@@ -254,20 +250,47 @@ export default async function AdminUserDetailPage({
               </tbody>
             </table>
           </div>
+        </section>
+      </div>
 
-          <h2 className="mb-3 mt-6 text-lg font-bold text-slate-900">Activity trace</h2>
-          <div className="max-h-72 overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 text-sm">
-            {activity.length === 0 && <p className="text-center text-slate-500">No activity.</p>}
-            <ul className="space-y-2">
+      <div className="grid gap-6 xl:grid-cols-2">
+        <section className="card-fintech rounded-2xl p-5">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Trust score history
+          </h2>
+          <div className="mt-3 max-h-64 overflow-y-auto text-sm">
+            {scoreEvents.length === 0 && <p className="py-4 text-center text-slate-500">No events.</p>}
+            <ul className="divide-y divide-slate-100">
+              {scoreEvents.map((e) => (
+                <li key={e.id} className="flex items-center justify-between gap-3 py-2">
+                  <span className="text-xs text-slate-600">
+                    <strong className="capitalize text-slate-800">{e.reason.replaceAll("_", " ")}</strong>
+                    {e.detail && ` · ${e.detail}`}
+                  </span>
+                  <span className={`font-mono text-xs font-bold ${e.delta >= 0 ? "text-emerald-700" : "text-red-600"}`}>
+                    {e.delta >= 0 ? "+" : ""}
+                    {e.delta}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+
+        <section className="card-fintech rounded-2xl p-5">
+          <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Recent activity
+          </h2>
+          <div className="mt-3 max-h-64 overflow-y-auto text-xs">
+            {activity.length === 0 && <p className="py-4 text-center text-slate-500">No activity.</p>}
+            <ul className="divide-y divide-slate-100">
               {activity.map((a) => (
-                <li key={a.id} className="flex justify-between gap-3 border-b border-slate-100 pb-2 last:border-0">
-                  <span>
-                    <span className="font-medium text-slate-700">{a.event}</span>
-                    <span className="text-slate-500"> {a.detail}</span>
+                <li key={a.id} className="flex items-center justify-between gap-2 py-2">
+                  <span className="text-slate-600">
+                    <strong className="font-mono text-slate-900">{a.event}</strong>{" "}
+                    {a.detail && `· ${a.detail}`}
                   </span>
-                  <span className="shrink-0 text-xs text-slate-400">
-                    {a.ip} · {new Date(a.createdAt).toLocaleString()}
-                  </span>
+                  <span className="shrink-0 font-mono text-slate-400">{a.ip}</span>
                 </li>
               ))}
             </ul>

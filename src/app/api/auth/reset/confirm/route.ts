@@ -4,23 +4,22 @@ import { prisma } from "@/lib/prisma";
 import { startSession, clientIp, userAgent } from "@/lib/auth";
 import { sendMail } from "@/lib/mailer";
 import { notify } from "@/lib/notify";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { codeMatches } from "@/lib/signup-verify";
 import { passwordChangedEmail } from "@/lib/password-reset";
 
 const MAX_VERIFY_ATTEMPTS = 5;
 
-/**
- * Step 2 of a password reset: check the emailed code, write the new password and
- * sign the user in. Wrong guesses are counted and capped so the code cannot be
- * brute-forced (six digits is a million values, and 5 guesses makes that a
- * non-starter), and the reset row is deleted on success so the code dies with it.
- *
- * Changing the password bumps `User.tokenVersion`, which retires every session
- * cookie minted before it, so other devices are signed out; the device that made
- * the change is handed a fresh token below. The "your password was changed" email
- * still goes out, so an unexpected reset is noticed rather than silently trusted.
- */
 export async function POST(req: Request) {
+  const ip = clientIp(req);
+  const rl = checkRateLimit(`reset-confirm:ip:${ip}`, { limit: 20, windowMs: 15 * 60 * 1000 });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Too many attempts. Wait ${rl.retryAfterSec}s.` },
+      { status: 429 },
+    );
+  }
+
   const body = await req.json().catch(() => null);
   const email = String(body?.email || "").trim().toLowerCase();
   const code = String(body?.code || "").trim();
@@ -32,9 +31,15 @@ export async function POST(req: Request) {
   if (!/^\d{6}$/.test(code)) {
     return NextResponse.json({ error: "Enter the 6-digit code from the email" }, { status: 400 });
   }
-  if (password.length < 6) {
+  if (password.length < 8) {
     return NextResponse.json(
-      { error: "Password must be at least 6 characters" },
+      { error: "Password must be at least 8 characters" },
+      { status: 400 },
+    );
+  }
+  if (password.length > 128) {
+    return NextResponse.json(
+      { error: "Password cannot exceed 128 characters" },
       { status: 400 },
     );
   }
@@ -80,9 +85,6 @@ export async function POST(req: Request) {
     );
   }
 
-  const ip = clientIp(req);
-  // The increment is the point of this write: it invalidates every session cookie
-  // minted before now, so a session stolen with the old password dies with it.
   const updated = await prisma.user.update({
     where: { id: user.id },
     data: {
@@ -102,9 +104,6 @@ export async function POST(req: Request) {
     body: "If this was not you, contact support straight away.",
   });
 
-  // Both sides of the reset sit in the user's own inbox, so best effort: a mail
-  // outage must not turn a completed reset into an error screen. sendMail never
-  // throws, and it logs the failure itself.
   const notice = passwordChangedEmail();
   await sendMail({
     to: email,
@@ -113,8 +112,6 @@ export async function POST(req: Request) {
     html: notice.html,
   });
 
-  // Signed in on this device only: the increment above signed every other session
-  // out, so this token carries the new version.
   await startSession(updated);
   return NextResponse.json({ ok: true, role: updated.role });
 }

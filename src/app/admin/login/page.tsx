@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, LoaderCircle, ShieldCheck, TriangleAlert } from "lucide-react";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -21,7 +21,7 @@ export default function AdminLoginPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ email, password }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     setLoading(false);
     if (!res.ok) {
       setError(data.error || "Login failed");
@@ -36,51 +36,76 @@ export default function AdminLoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-1 items-center justify-center bg-brand-950 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-brand-800 bg-brand-900 p-8 shadow-xl">
-        <h1 className="text-2xl font-bold text-white">SkySurvey Admin</h1>
-        <p className="mt-1 text-sm text-brand-300">Restricted area — admins only</p>
+    <main id="main-content" className="flex min-h-screen flex-1 items-center justify-center bg-[#0b1220] px-4 py-12">
+      <div className="w-full max-w-md rounded-2xl border border-white/10 bg-slate-900/90 p-8 shadow-2xl">
+        <div className="flex items-center gap-2.5 text-white">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600">
+            <ShieldCheck size={18} aria-hidden="true" />
+          </span>
+          <div>
+            <h1 className="text-xl font-extrabold tracking-tight">SkySurvey Admin</h1>
+            <p className="text-xs text-slate-400">Restricted operations console</p>
+          </div>
+        </div>
 
         <form onSubmit={submit} className="mt-6 space-y-4">
           <div>
-            <label className="mb-1 block text-sm font-medium text-brand-200">Email</label>
+            <label htmlFor="admin-email" className="mb-1.5 block text-sm font-semibold text-slate-300">
+              Email
+            </label>
             <input
+              id="admin-email"
               type="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="w-full rounded-lg border border-brand-700 bg-brand-950/60 px-3 py-2 text-white outline-none focus:border-brand-400"
+              className="w-full rounded-xl border border-white/15 bg-slate-950/70 px-3.5 py-2.5 text-sm text-white outline-none focus:border-brand-500"
               placeholder="admin@skysurvey.com"
             />
           </div>
+
           <div>
-            <label className="mb-1 block text-sm font-medium text-brand-200">Password</label>
+            <label htmlFor="admin-password" className="mb-1.5 block text-sm font-semibold text-slate-300">
+              Password
+            </label>
             <div className="relative">
               <input
+                id="admin-password"
                 type={showPassword ? "text" : "password"}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-lg border border-brand-700 bg-brand-950/60 px-3 py-2 pr-11 text-white outline-none focus:border-brand-400"
+                className="w-full rounded-xl border border-white/15 bg-slate-950/70 px-3.5 py-2.5 pr-11 text-sm text-white outline-none focus:border-brand-500"
                 placeholder="••••••••"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-brand-300 hover:text-white"
+                className="absolute inset-y-0 right-0 flex w-11 items-center justify-center text-slate-400 hover:text-white"
               >
                 {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
             </div>
           </div>
-          {error && <p className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-400">{error}</p>}
+
+          {error && (
+            <p
+              role="alert"
+              className="flex items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3.5 py-2.5 text-sm text-red-300"
+            >
+              <TriangleAlert size={15} className="shrink-0" aria-hidden="true" />
+              {error}
+            </p>
+          )}
+
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-brand-600 py-2.5 font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-brand-600 py-3 text-sm font-bold text-white transition hover:bg-brand-500 disabled:opacity-60"
           >
-            {loading ? "Signing in..." : "Sign in to admin"}
+            {loading && <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />}
+            {loading ? "Signing in…" : "Sign in to admin"}
           </button>
         </form>
       </div>

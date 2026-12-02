@@ -3,11 +3,13 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser, clientIp, userAgent, isHeld, holdDurationLeft } from "@/lib/auth";
 import { getConfig } from "@/lib/config";
 import { assessSurveyEntry, flagUser } from "@/lib/fraud";
-import { buildEntryUrl, getProvider } from "@/lib/providers";
+import { buildEntryUrl, demoSurveysAllowed, getProvider } from "@/lib/providers";
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user || user.role === "admin") {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
   if (isHeld(user)) {
     return NextResponse.json(
@@ -18,9 +20,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const { id } = await params;
   const surveyId = Number(id);
+  if (!Number.isInteger(surveyId) || surveyId <= 0) {
+    return NextResponse.json({ error: "Invalid survey ID" }, { status: 400 });
+  }
+
   const survey = await prisma.survey.findUnique({ where: { id: surveyId } });
   if (!survey || !survey.isActive) {
     return NextResponse.json({ error: "Survey not found" }, { status: 404 });
+  }
+
+  if (survey.provider === "mock" && !demoSurveysAllowed()) {
+    return NextResponse.json(
+      { error: "Practice surveys are disabled while live routers are active." },
+      { status: 403 },
+    );
   }
 
   const ip = clientIp(req);
@@ -69,8 +82,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     },
   });
 
-  // Mock surveys run on our own demo page. For a live router we hand the user its
-  // entry URL carrying attempt.txId, which comes back to us in the postback.
   let redirect = `/mock-survey/${attempt.id}`;
   if (survey.provider !== "mock") {
     const provider = getProvider(survey.provider);

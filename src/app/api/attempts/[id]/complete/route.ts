@@ -3,10 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { getSessionUser, clientIp, userAgent, isHeld, holdDurationLeft } from "@/lib/auth";
 import { getConfig } from "@/lib/config";
 import { completeAttempt } from "@/lib/ledger";
+import { demoSurveysAllowed } from "@/lib/providers";
 
-// Completion endpoint for the built-in demo surveys only.
-// Live routers settle through /api/postback/[provider] instead, which is why the
-// crediting itself lives in completeAttempt() and is shared by both paths.
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -19,14 +17,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
 
   const { id } = await params;
+  const attemptId = Number(id);
+  if (!Number.isInteger(attemptId) || attemptId <= 0) {
+    return NextResponse.json({ error: "Invalid attempt ID" }, { status: 400 });
+  }
+
   const attempt = await prisma.surveyAttempt.findUnique({
-    where: { id: Number(id) },
+    where: { id: attemptId },
     include: { survey: true },
   });
   if (!attempt || attempt.userId !== user.id) {
     return NextResponse.json({ error: "Attempt not found" }, { status: 404 });
   }
-  if (attempt.survey.provider !== "mock") {
+  if (attempt.survey.provider !== "mock" || !demoSurveysAllowed()) {
     return NextResponse.json(
       { error: "This survey is settled by the provider, not from the browser" },
       { status: 403 },

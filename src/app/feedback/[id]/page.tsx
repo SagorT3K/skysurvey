@@ -8,28 +8,28 @@ import SurveyFeedback from "@/components/SurveyFeedback";
 
 export const dynamic = "force-dynamic";
 
-// Post-survey landing: celebrates a completion or apologises for a screenout,
-// collects the optional star rating, and ackowledges the outcome.
 export default async function FeedbackPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await getSessionUser();
   if (!user) redirect("/login");
 
   const { id } = await params;
+  const attemptId = Number(id);
+  if (!Number.isInteger(attemptId) || attemptId <= 0) notFound();
+
   const attempt = await prisma.surveyAttempt.findUnique({
-    where: { id: Number(id) },
+    where: { id: attemptId },
     include: { survey: { select: { title: true } } },
   });
   if (!attempt || attempt.userId !== user.id) notFound();
   if (attempt.status !== "completed" && attempt.status !== "screenout") redirect("/dashboard");
 
-  // Already acknowledged — no second feedback for the same attempt.
   const existing = await prisma.surveyRating.findUnique({ where: { attemptId: attempt.id } });
   if (existing) redirect("/dashboard");
 
   const wallet = await getWalletSummary(user.id);
 
   return (
-    <main className="app-dark flex min-h-screen flex-1 flex-col">
+    <main id="main-content" className="flex min-h-screen flex-1 flex-col bg-[#f7f8fa]">
       <AppHeader active="surveys" balance={wallet.balance} />
       <div className="flex-1">
         <SurveyFeedback

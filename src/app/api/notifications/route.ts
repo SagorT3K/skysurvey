@@ -4,8 +4,6 @@ import { getSessionUser } from "@/lib/auth";
 
 const PAGE_SIZE = 20;
 
-// `filter=all|unread`, cursor `before=<id>` for infinite scroll in the bell
-// popup. Always returns the live unread count for the badge.
 export async function GET(req: NextRequest) {
   const user = await getSessionUser();
   if (!user || user.role === "admin") {
@@ -32,7 +30,6 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ entries, unread });
 }
 
-// Mark all as read.
 export async function POST() {
   const user = await getSessionUser();
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -41,4 +38,23 @@ export async function POST() {
     data: { read: true },
   });
   return NextResponse.json({ ok: true });
+}
+
+export async function PATCH(req: Request) {
+  const user = await getSessionUser();
+  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const body = await req.json().catch(() => null);
+  const id = Number(body?.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    return NextResponse.json({ error: "Notification id required" }, { status: 400 });
+  }
+
+  await prisma.notification.updateMany({
+    where: { id, userId: user.id, read: false },
+    data: { read: true },
+  });
+
+  const unread = await prisma.notification.count({ where: { userId: user.id, read: false } });
+  return NextResponse.json({ ok: true, unread });
 }

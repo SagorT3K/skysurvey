@@ -1,16 +1,12 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import {
   Coins,
   Gauge,
   LayoutDashboard,
-  Menu,
   Trophy,
   UserRound,
-  Wallet,
-  X,
 } from "lucide-react";
 import Logo from "@/components/Logo";
 import LogoutButton from "@/components/LogoutButton";
@@ -19,10 +15,10 @@ import NotificationBell from "@/components/NotificationBell";
 const LINKS = [
   { href: "/dashboard", label: "Surveys", icon: LayoutDashboard, key: "surveys" },
   { href: "/rewards", label: "Rewards", icon: Coins, key: "rewards" },
-  { href: "/leaderboard", label: "Leaderboard", icon: Trophy, key: "leaderboard" },
-  { href: "/my-level", label: "My level", icon: Gauge, key: "mylevel" },
+  { href: "/leaderboard", label: "Board", icon: Trophy, key: "leaderboard" },
+  { href: "/my-level", label: "Level", icon: Gauge, key: "mylevel" },
   { href: "/profile", label: "Profile", icon: UserRound, key: "profile" },
-];
+] as const;
 
 export default function AppHeader({
   active,
@@ -31,88 +27,72 @@ export default function AppHeader({
   active: "surveys" | "rewards" | "profile" | "leaderboard" | "mylevel";
   balance: number;
 }) {
-  const [open, setOpen] = useState(false);
-
-  const linkCls = (key: string) =>
-    `flex items-center gap-2 rounded-lg px-3 py-2 font-medium transition ${
-      active === key
-        ? "bg-white/10 font-semibold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
-        : "text-slate-300 hover:bg-white/5 hover:text-white"
-    }`;
-
-  const coinPill =
-    "flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/10 px-3 py-1.5 font-semibold text-amber-300 transition hover:bg-white/15";
-
   return (
-    <header className="sticky top-0 z-40 border-b border-white/10 bg-[#0b0a18]/70 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-        <Logo href="/dashboard" tone="dark" size="sm" />
+    <>
+      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4">
+          <Logo href="/dashboard" size="sm" />
 
-        {/* Desktop nav */}
-        <nav className="hidden items-center gap-1 text-sm lg:flex">
-          {LINKS.map(({ href, label, icon: Icon, key }) => (
-            <Link key={key} href={href} aria-current={active === key ? "page" : undefined} className={linkCls(key)}>
-              <Icon size={15} aria-hidden="true" />
-              {label}
-            </Link>
-          ))}
-          <NotificationBell />
-          <Link
-            href="/rewards"
-            title="View your full coin history"
-            className={`mx-2 ${coinPill}`}
-          >
-            <Coins size={16} aria-hidden="true" />
-            {balance}
-          </Link>
-          <LogoutButton />
-        </nav>
+          <nav aria-label="Primary" className="hidden items-center gap-1 lg:flex">
+            {LINKS.map(({ href, label, icon: Icon, key }) => {
+              const isActive = active === key;
+              return (
+                <Link
+                  key={key}
+                  href={href}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition ${
+                    isActive
+                      ? "bg-brand-50 font-semibold text-brand-700 ring-1 ring-brand-200"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  <Icon size={15} aria-hidden="true" />
+                  {label}
+                </Link>
+              );
+            })}
+          </nav>
 
-        {/* Mobile: balance + hamburger */}
-        <div className="flex items-center gap-2 lg:hidden">
-          <NotificationBell />
-          <Link href="/rewards" title="View your full coin history" className={coinPill}>
-            <Coins size={16} aria-hidden="true" />
-            {balance}
-          </Link>
-          <button
-            onClick={() => setOpen((v) => !v)}
-            aria-expanded={open}
-            aria-label={open ? "Close menu" : "Open menu"}
-            className="rounded-lg p-2 text-slate-200 transition hover:bg-white/10"
-          >
-            {open ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile menu */}
-      {open && (
-        <nav className="border-t border-white/10 bg-[#0d0b1f] px-4 pb-4 pt-2 lg:hidden">
-          {LINKS.map(({ href, label, icon: Icon, key }) => (
+          <div className="flex items-center gap-2">
+            <NotificationBell />
             <Link
-              key={key}
-              href={href}
-              onClick={() => setOpen(false)}
-              aria-current={active === key ? "page" : undefined}
-              className={linkCls(key)}
+              href="/rewards"
+              title="View balance & redeem gift cards"
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-bold tabular-nums text-emerald-800 transition hover:bg-emerald-100"
             >
-              <Icon size={16} aria-hidden="true" />
-              {label}
+              <Coins size={15} className="text-emerald-600" aria-hidden="true" />
+              <span>{balance.toLocaleString("en-US")}</span>
             </Link>
-          ))}
-          <div className="mt-2 border-t border-white/10 pt-2">
-            <div className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-slate-300">
-              <Wallet size={16} aria-hidden="true" />
-              Balance: <b className="text-amber-300">{balance} coins</b>
-              <Link href="/rewards" onClick={() => setOpen(false)} className="ml-auto text-xs font-semibold text-brand-300 underline underline-offset-2">
-                history
-              </Link>
-            </div>
-            <LogoutButton />
+            <LogoutButton compactMobile />
           </div>
-        </nav>
-      )}
-    </header>
+        </div>
+      </header>
+
+      {/* Mobile bottom tab bar */}
+      <nav
+        aria-label="Mobile navigation"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur lg:hidden"
+      >
+        <div className="mx-auto grid max-w-lg grid-cols-5">
+          {LINKS.map(({ href, label, icon: Icon, key }) => {
+            const isActive = active === key;
+            return (
+              <Link
+                key={key}
+                href={href}
+                aria-current={isActive ? "page" : undefined}
+                className={`flex flex-col items-center justify-center gap-1 py-2.5 text-[11px] font-semibold transition ${
+                  isActive ? "text-brand-600" : "text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                <Icon size={18} aria-hidden="true" />
+                <span>{label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
+    </>
   );
 }

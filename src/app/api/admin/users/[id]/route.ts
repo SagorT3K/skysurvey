@@ -10,6 +10,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const { id } = await params;
   const userId = Number(id);
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return NextResponse.json({ error: "Invalid user id" }, { status: 400 });
+  }
+
   const body = await req.json().catch(() => null);
 
   const wantsActive = typeof body?.isActive === "boolean";
@@ -39,7 +43,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   }
   if (wantsHold) {
     if (body.holdHours === null) {
-      // Release the hold immediately.
       data.heldUntil = null;
       data.holdReason = "";
     } else {
@@ -58,7 +61,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
   const user = await prisma.user.update({ where: { id: userId }, data });
 
   if (wantsHold && body.holdHours !== null) {
-    // A hold is a trust penalty: −50 score each time it is applied.
     await addScore({
       userId,
       delta: -50,
@@ -78,7 +80,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     await notify({
       userId,
       type: "hold",
-      title: "Your account hold was released ✅",
+      title: "Your account hold was released",
       body: "You can earn and redeem again. Welcome back!",
     });
   }
@@ -88,8 +90,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     wantsFlag ? (body.isFlagged ? "flagged" : "cleared fraud review for") : null,
     wantsHold
       ? body.holdHours === null
-        ? `released hold for`
-        : `held for ${body.holdHours}h`
+        ? "released hold for"
+        : `held (${body.holdHours}h) user`
       : null,
   ].filter(Boolean);
 
@@ -97,9 +99,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     data: {
       userId: admin.id,
       event: "admin_action",
-      detail: `${actions.join(" and ")} user ${userId} (${user.email})`,
+      detail: `${actions.join(" + ")} user #${userId} (${user.email})`,
     },
   });
 
-  return NextResponse.json({ ok: true, heldUntil: user.heldUntil });
+  return NextResponse.json({
+    ok: true,
+    isActive: user.isActive,
+    isFlagged: user.isFlagged,
+    heldUntil: user.heldUntil,
+  });
 }

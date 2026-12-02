@@ -2,60 +2,91 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Coins, LoaderCircle } from "lucide-react";
+import { Check, Coins, Flame, LoaderCircle } from "lucide-react";
 
-export default function DailyCheckIn({ available, coins }: { available: boolean; coins: number }) {
+export default function DailyCheckIn({
+  available,
+  coins,
+  streak,
+}: {
+  available: boolean;
+  coins: number;
+  streak: number;
+}) {
   const router = useRouter();
+  const [claimed, setClaimed] = useState(!available);
+  const [currentStreak, setCurrentStreak] = useState(streak);
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   async function checkIn() {
     setLoading(true);
     setMsg(null);
-    const res = await fetch("/api/rewards/daily", { method: "POST" });
-    const data = await res.json();
-    setLoading(false);
-    if (!res.ok) {
-      setMsg({ ok: false, text: data.error || "Check-in failed" });
-      return;
+    try {
+      const res = await fetch("/api/rewards/daily", { method: "POST" });
+      const data = await res.json().catch(() => ({}));
+      setLoading(false);
+      if (!res.ok) {
+        setMsg({ ok: false, text: data.error || "Check-in failed" });
+        return;
+      }
+      setClaimed(true);
+      if (typeof data.streak === "number") setCurrentStreak(data.streak);
+      setMsg({ ok: true, text: `+${data.coins} coins claimed!` });
+      router.refresh();
+    } catch {
+      setLoading(false);
+      setMsg({ ok: false, text: "Network error — please try again." });
     }
-    setMsg({ ok: true, text: `+${data.coins} coins added to your balance!` });
-    router.refresh();
   }
 
   return (
-    <div className="glass-card glass-hover flex h-full flex-col justify-between rounded-2xl p-6 text-white">
+    <div className="card-fintech flex flex-col justify-between rounded-2xl p-6">
       <div>
-        <div className="flex items-start gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src="/icons/tap.svg"
-            alt=""
-            width={44}
-            height={44}
-            className={`h-11 w-11 shrink-0 drop-shadow-[0_8px_16px_rgba(0,0,0,0.4)] ${available ? "" : "opacity-40 grayscale"}`}
-            aria-hidden="true"
-          />
+        <div className="flex items-start justify-between gap-3">
           <div>
-            <h3 className="font-bold">Daily check-in</h3>
-            <p className="flex items-center gap-1.5 text-sm text-amber-200/90">
-              <Coins size={14} aria-hidden="true" />
-              {coins} coins every 24 hours
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-400">
+              Daily bonus
             </p>
+            <h2 className="mt-1 text-lg font-extrabold text-slate-900">Check-in streak</h2>
           </div>
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-bold tabular-nums text-amber-700 ring-1 ring-amber-200">
+            <Flame size={13} aria-hidden="true" />
+            {currentStreak}d
+          </span>
         </div>
+
+        <p className="mt-3 flex items-center gap-1.5 text-sm text-slate-600">
+          <Coins size={15} className="text-emerald-600" aria-hidden="true" />
+          <span>
+            <strong className="font-mono font-bold text-slate-900">+{coins} coins</strong> &amp; +2 trust score every 24h
+          </span>
+        </p>
+
         {msg && (
-          <p className={`mt-4 rounded-lg px-3 py-2 text-sm ${msg.ok ? "bg-emerald-500/20 text-emerald-200" : "bg-red-500/20 text-red-200"}`}>
+          <p
+            className={`mt-3 rounded-xl px-3 py-2 text-xs font-semibold ${
+              msg.ok
+                ? "bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200"
+                : "bg-red-50 text-red-700 ring-1 ring-red-200"
+            }`}
+          >
             {msg.text}
           </p>
         )}
       </div>
+
       <button
+        type="button"
         onClick={checkIn}
-        disabled={!available || loading}
-        className="btn-shine mt-5 inline-flex items-center justify-center gap-2 rounded-xl border border-white/25 bg-white/90 py-2.5 text-sm font-bold text-brand-900 transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50"
+        disabled={claimed || loading}
+        className={`mt-5 inline-flex w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition ${
+          claimed
+            ? "border border-slate-200 bg-slate-100 text-slate-500 cursor-not-allowed"
+            : "bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-60"
+        }`}
       >
-        {!available ? (
+        {claimed ? (
           <>
             <Check size={16} aria-hidden="true" />
             Checked in today
@@ -63,10 +94,10 @@ export default function DailyCheckIn({ available, coins }: { available: boolean;
         ) : loading ? (
           <>
             <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
-            Checking in
+            Claiming…
           </>
         ) : (
-          `Claim ${coins} coins`
+          `Claim +${coins} coins`
         )}
       </button>
     </div>

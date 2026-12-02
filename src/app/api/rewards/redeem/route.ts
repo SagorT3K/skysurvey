@@ -1,15 +1,16 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { getSessionUser, clientIp, userAgent, isHeld, holdDurationLeft } from "@/lib/auth";
 import { getConfig } from "@/lib/config";
-import { getWalletSummary, creditCoins } from "@/lib/ledger";
+import { redeemCoinsAtomic } from "@/lib/ledger";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { REDEEM_METHOD_IDS, REDEEM_AMOUNT_CENTS } from "@/lib/redeem";
 
 export async function POST(req: Request) {
   const user = await getSessionUser();
-  if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!user || user.role === "admin") {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
-  // Held accounts are read-only: no earning and no redemption until the hold ends.
   if (isHeld(user)) {
     return NextResponse.json(
       { error: `Sorry, you can't redeem right now. Your account has been held for ${holdDurationLeft(user)}.` },
@@ -17,12 +18,18 @@ export async function POST(req: Request) {
     );
   }
 
-  // Flagged accounts keep earning but cannot withdraw until an admin clears the
-  // review, because a payout we send is unrecoverable if the router claws it back.
   if (user.isFlagged) {
     return NextResponse.json(
       { error: "Your account is under review. Contact support before requesting a payout." },
       { status: 403 },
+    );
+  }
+
+  const rl = checkRateLimit(`redeem:user:${user.id}`, { limit: 6, windowMs: 10 * 60 * 1000 });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: `Too many redemption attempts. Wait ${rl.retryAfterSec}s.` },
+      { status: 429 },
     );
   }
 
@@ -31,15 +38,13 @@ export async function POST(req: Request) {
   const method = String(body?.method || "").trim();
 
   if (!REDEEM_AMOUNT_CENTS.includes(amountCents as (typeof REDEEM_AMOUNT_CENTS)[number])) {
-    return NextResponse.json({ error: "Choose a $5, $10 or $15 payout" }, { status: 400 });
+    return NextResponse.json({ error: "Choose a $5, $10, or $15 payout" }, { status: 400 });
   }
-  // crypto_* and paypal are retired: they fail the allowlist with "no longer
-  // available" instead of the generic "choose a method".
   if (method === "paypal" || method.startsWith("crypto_")) {
     return NextResponse.json({ error: "This payout method is no longer available" }, { status: 400 });
   }
   if (!REDEEM_METHOD_IDS.has(method)) {
-    return NextResponse.json({ error: "Choose a payout method" }, { status: 400 });
+    return NextResponse.json({ error: "Choose a gift card brand" }, { status: 400 });
   }
 
   const config = await getConfig();
@@ -51,42 +56,22 @@ export async function POST(req: Request) {
     );
   }
 
-  // Gift cards go to the email on the account — no address input needed.
-  const destination: string = user.email;
+  const result = await redeemCoinsAtomic({
+    userId: user.id,
+    coins,
+    amountCents,
+    method,
+    destination: user.email,
+    ip: clientIp(req),
+    userAgent: userAgent(req),
+  });
 
-  const wallet = await getWalletSummary(user.id);
-  if (coins > wallet.withdrawable) {
+  if (!result.ok) {
     return NextResponse.json(
-      { error: `You only have ${wallet.withdrawable} withdrawable coins (rest are on hold)` },
+      { error: `You only have ${result.withdrawable} withdrawable coins available.` },
       { status: 400 },
     );
   }
 
-  // Per-user serial for display: the user's 1st request is #1 regardless of how
-  // many requests other users have made.
-  const seq = (await prisma.redeemRequest.count({ where: { userId: user.id } })) + 1;
-
-  const redeem = await prisma.redeemRequest.create({
-    data: { userId: user.id, coins, amountCents, destination, method },
-  });
-
-  // Deduct immediately so the same coins cannot be redeemed twice.
-  await creditCoins({
-    userId: user.id,
-    type: "redeem",
-    coins: -coins,
-    description: `Redeem request #${seq}`,
-  });
-
-  await prisma.activityLog.create({
-    data: {
-      userId: user.id,
-      event: "redeem_request",
-      detail: `redeem=${redeem.id} seq=${seq} method=${method} coins=${coins} to=${destination}`,
-      ip: clientIp(req),
-      userAgent: userAgent(req),
-    },
-  });
-
-  return NextResponse.json({ ok: true, redeemId: redeem.id, seq });
+  return NextResponse.json({ ok: true, redeemId: result.redeemId, seq: result.seq });
 }

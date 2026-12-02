@@ -1,28 +1,22 @@
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
 import Link from "next/link";
-import {
-  ArrowRight,
-  CircleCheckBig,
-  Coins,
-  Radio,
-  ShieldAlert,
-  Wallet,
-} from "lucide-react";
+import { ArrowRight, CircleCheckBig, ShieldAlert, TrendingUp } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { getSessionUser, isHeld, holdDurationLeft } from "@/lib/auth";
-import { effectiveSharePercent, levelFromScore, levelProgress } from "@/lib/score";
+import { effectiveSharePercent, levelProgress } from "@/lib/score";
 import { getConfig } from "@/lib/config";
 import { getWalletSummary } from "@/lib/ledger";
-import { listProviders } from "@/lib/providers";
-import { getLiveSurveys } from "@/lib/live-surveys";
+import { hoursAgoDate } from "@/lib/time";
 import AppHeader from "@/components/AppHeader";
 import AppFooter from "@/components/AppFooter";
-import SurveyList, { type SurveyCardData } from "@/components/SurveyList";
 import DailyCheckIn from "@/components/DailyCheckIn";
-import Logo from "@/components/Logo";
+import SurveyBoard from "@/components/SurveyBoard";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = {
+  title: "Dashboard",
+};
 
 export default async function DashboardPage() {
   const user = await getSessionUser();
@@ -30,247 +24,134 @@ export default async function DashboardPage() {
 
   const config = await getConfig();
   const wallet = await getWalletSummary(user.id);
+  const held = isHeld(user);
+  const holdLeft = holdDurationLeft(user);
 
-  const dayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const [allSurveys, completed, lastDaily, totalEarners, redeemedAgg, totalRequestCount, pendingRequestCount, ratingsAgg, completedCounts] = await Promise.all([
-    prisma.survey.findMany({
-      where: { isActive: true, OR: [{ country: user.country }, { country: "ALL" }] },
-    }),
-    prisma.surveyAttempt.findMany({ where: { userId: user.id, status: "completed" }, select: { surveyId: true } }),
+  const dayAgo = hoursAgoDate(24);
+  const [lastDaily, redeemedAgg, pendingCount] = await Promise.all([
     prisma.coinTransaction.findFirst({
       where: { userId: user.id, type: "bonus", category: "daily", createdAt: { gte: dayAgo } },
+      select: { id: true },
     }),
-    prisma.user.count({ where: { role: "user" } }),
-    // Coins actually paid out so far (released requests only).
     prisma.redeemRequest.aggregate({
       where: { userId: user.id, status: "paid" },
       _sum: { coins: true },
     }),
-    prisma.redeemRequest.count({ where: { userId: user.id } }),
-    prisma.redeemRequest.count({ where: { userId: user.id, status: "pending" } }),
-    // Community ratings shown on survey cards: average stars + how many finished it.
-    prisma.surveyRating.groupBy({
-      by: ["surveyId"],
-      _avg: { stars: true },
-      _count: { _all: true },
-    }),
-    prisma.surveyRating.groupBy({
-      by: ["surveyId"],
-      where: { outcome: "completed" },
-      _count: { _all: true },
+    prisma.redeemRequest.count({
+      where: { userId: user.id, status: { in: ["pending", "approved"] } },
     }),
   ]);
+
   const redeemedCoins = redeemedAgg._sum.coins ?? 0;
-  const totalRequests = totalRequestCount;
-  const held = isHeld(user);
-  const holdLeft = holdDurationLeft(user);
-  const subRequests =
-    totalRequests === 0
-      ? "No requests yet"
-      : pendingRequestCount > 0
-        ? `${pendingRequestCount} pending`
-        : `${totalRequests} released`;
-
-  // Rotate the board: only surveys this user hasn't completed, shuffled each load
-  // so every reload surfaces a fresh mix from the pool.
-  const doneIds = new Set(completed.map((a) => a.surveyId));
-  const fresh = allSurveys.filter((s) => !doneIds.has(s.id));
-  for (let i = fresh.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [fresh[i], fresh[j]] = [fresh[j], fresh[i]];
-  }
-  const surveys = fresh.slice(0, 12);
-
+  const minCashout = config.min_cashout_coins;
+  const goalPct = Math.min(100, Math.round((wallet.withdrawable / Math.max(1, minCashout)) * 100));
+  const coinsNeeded = Math.max(0, minCashout - wallet.withdrawable);
   const share = effectiveSharePercent(config.reward_share_percent, user.score);
-  // Must match coinsForPayout() in src/lib/ledger.ts (Math.round): the card shows the
-  // estimate, the postback settles the exact payout, so floor here would promise less
-  // than the user actually receives on fractional-coin surveys.
-  const toCoins = (cpiCents: number) => Math.max(0, Math.round((cpiCents * share) / 100 / config.coin_rate_cents));
-
-  // Live router inventory: every provider with a SURVEYS_URL is asked for this
-  // user's targeted offers (cached ~2 min per router policy). Failures or slow
-  // routers degrade silently to the DB-backed cards below.
-  const liveCards: SurveyCardData[] = [];
-  if (!held) {
-    const hdrs = await headers();
-    const ip = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() || "";
-    const ua = hdrs.get("user-agent") || "";
-    const liveProviders = listProviders().filter((p) => p.surveysUrl);
-    const lists = await Promise.all(
-      liveProviders.map((p) => getLiveSurveys(p, { userId: user.id, ip, userAgent: ua })),
-    );
-    for (let i = 0; i < lists.length; i++) {
-      const provider = liveProviders[i];
-      for (const s of lists[i].surveys.slice(0, 8)) {
-        const coins = toCoins(s.cpiCents);
-        liveCards.push({
-          id: `live:${provider.key}:${s.externalId}`,
-          liveProvider: provider.key,
-          liveId: s.externalId,
-          title: `${provider.label} survey #${s.externalId}`,
-          category: provider.label,
-          loiMinutes: s.loiMinutes,
-          coins,
-          usd: (coins * config.coin_rate_cents) / 100,
-          done: false,
-          avgStars: s.ratingAvg,
-          ratingCount: s.ratingCount,
-        });
-      }
-    }
-  }
-
-  // When live inventory is flowing, the router's wall entry (externalId "") is
-  // redundant — hide it and let the per-survey cards take the board.
-  const dbSurveys = liveCards.length > 0 ? surveys.filter((s) => s.externalId !== "") : surveys;
-  const dbCards: SurveyCardData[] = dbSurveys.map((s) => {
-    const rating = ratingsAgg.find((r) => r.surveyId === s.id);
-    const completedN = completedCounts.find((c) => s.id === c.surveyId)?._count._all ?? 0;
-    const coins = toCoins(s.cpiCents);
-    return {
-      id: s.id,
-      title: s.title,
-      category: s.category,
-      loiMinutes: s.loiMinutes,
-      coins,
-      usd: (coins * config.coin_rate_cents) / 100,
-      done: false, // completed surveys are filtered out of the rotation entirely
-      avgStars: rating?._avg.stars ? Math.round(rating._avg.stars * 10) / 10 : null,
-      ratingCount: rating?._count._all ?? 0,
-      completedCount: completedN,
-    };
-  });
-
-  const cards: SurveyCardData[] = [...liveCards, ...dbCards].slice(0, 12);
+  const prog = levelProgress(user.score);
+  const usdBalance = ((wallet.balance * config.coin_rate_cents) / 100).toFixed(2);
+  const minCashoutUsd = ((minCashout * config.coin_rate_cents) / 100).toFixed(2);
 
   return (
-    <main className="app-dark flex min-h-screen flex-1 flex-col">
+    <main id="main-content" className="flex min-h-screen flex-1 flex-col bg-[#f7f8fa]">
       <AppHeader active="surveys" balance={wallet.balance} />
 
-      <div className="mx-auto max-w-6xl px-4 py-8">
-        {/* Account hold notice */}
+      <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
         {held && (
-          <div className="mb-6 flex items-start gap-3 rounded-2xl border border-red-500/30 bg-red-500/10 p-5 text-red-300 backdrop-blur">
-            <ShieldAlert size={22} className="mt-0.5 shrink-0" aria-hidden="true" />
+          <div className="mb-6 flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-5 text-red-800">
+            <ShieldAlert size={20} className="mt-0.5 shrink-0 text-red-600" aria-hidden="true" />
             <div>
-              <p className="font-bold">Sorry, you can&apos;t earn right now.</p>
-              <p className="mt-1 text-sm">
-                Your account has been held for {holdLeft}. Our team reviewed activity on the account
-                for policy violations such as bots, VPN or proxy usage. You can still sign in and
-                view your balance; earning resumes automatically when the hold ends
-                {user.holdReason ? ` (Reason: ${user.holdReason})` : ""}.
+              <p className="font-bold">Account hold active ({holdLeft} remaining)</p>
+              <p className="mt-1 text-sm text-red-700">
+                Earning and redemptions are paused while our team reviews activity on this account
+                {user.holdReason ? ` (${user.holdReason})` : ""}.
               </p>
             </div>
           </div>
         )}
 
-        {/* Welcome banner */}
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-violet-700 via-brand-700 to-teal-600 p-8 text-white shadow-[0_20px_60px_rgba(105,56,239,0.35)]">
-          <div className="dots-pattern pointer-events-none absolute inset-0 opacity-40" />
-          <div className="animate-drift pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-fuchsia-400/30 blur-2xl" />
-          <div className="animate-drift-slow pointer-events-none absolute -bottom-20 left-1/3 h-48 w-48 rounded-full bg-teal-300/20 blur-2xl" />
-          <div className="relative flex flex-wrap items-center justify-between gap-6">
-            <div>
-              <p className="flex items-center gap-2 text-sm font-medium text-white/85">
-                <Radio size={15} aria-hidden="true" />
-                Live · {totalEarners.toLocaleString()} members earning
-              </p>
-              <h1 className="mt-1 flex items-center gap-3 text-3xl font-bold">
-                Welcome back, {user.username || "friend"}
-                <span
-                  className="rounded-full border border-white/25 bg-white/15 px-3 py-1 text-sm font-bold backdrop-blur"
-                  title={`Trust score ${user.score}`}
-                >
-                  Lv {levelFromScore(user.score)}
-                </span>
-              </h1>
-              <p className="mt-2 max-w-lg text-white/85">
-                Complete surveys, keep your streak alive, and invite friends — every coin adds up to
-                your next payout.
-              </p>
-              {/* Level progress — higher level means a bigger survey share */}
-              <Link href="/my-level" className="mt-4 block max-w-xs group/prog">
-                <div className="flex justify-between text-xs font-medium text-white/85">
-                  <span>Level {levelProgress(user.score).level}</span>
-                  <span className="underline decoration-white/50 underline-offset-2 group-hover/prog:text-white">
-                    {levelProgress(user.score).needed - levelProgress(user.score).into} pts to
-                    Level {levelProgress(user.score).level + 1} · my level
+        {/* Top Summary Grid: Midnight Slate Cashout Goal Hero + Daily Check-In */}
+        <section className="grid gap-5 lg:grid-cols-[1.65fr_1fr]">
+          <div className="relative overflow-hidden rounded-2xl bg-[#0b1220] p-6 text-white shadow-sm sm:p-7">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Welcome back, {user.username || "member"}
+                </p>
+                <div className="mt-2 flex flex-wrap items-baseline gap-3">
+                  <span className="font-mono text-4xl font-extrabold tabular-nums text-white">
+                    {wallet.balance.toLocaleString("en-US")}
+                  </span>
+                  <span className="text-sm font-semibold text-slate-400">
+                    coins (${usdBalance})
                   </span>
                 </div>
-                <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/20">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-cyan-300 to-violet-200"
-                    style={{ width: `${levelProgress(user.score).pct}%` }}
-                  />
-                </div>
+              </div>
+
+              <Link
+                href="/my-level"
+                className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-sky-200 transition hover:bg-white/15"
+              >
+                <TrendingUp size={13} aria-hidden="true" />
+                Lv {prog.level} · {share}% share
               </Link>
             </div>
-            <Link
-              href="/rewards"
-              className="btn-shine group inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/15 px-6 py-3 font-bold text-white backdrop-blur transition hover:bg-white/25"
-            >
-              Redeem coins
-              <ArrowRight size={18} className="transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-            </Link>
-          </div>
-        </section>
 
-        {/* Wallet cards + daily check-in */}
-        <section className="mt-6 grid gap-4 md:grid-cols-4">
-          {[
-            { icon: Coins, img: "/icons/coins.svg", label: "Balance", value: `${wallet.balance}`, sub: `$${((wallet.balance * config.coin_rate_cents) / 100).toFixed(2)} value`, glow: "text-brand-300", valueClass: "text-emerald-200" },
-            { icon: Wallet, img: "/icons/wallet.svg", label: "Withdrawable", value: `${wallet.withdrawable}`, sub: wallet.withdrawable >= config.min_cashout_coins ? "Cash out now" : `${config.min_cashout_coins - wallet.withdrawable} to $5`, glow: "text-emerald-300", valueClass: "text-emerald-300" },
-            { icon: CircleCheckBig, img: "/icons/gift.svg", label: "Redeemed", value: `${redeemedCoins}`, sub: subRequests, glow: "text-violet-300", valueClass: "text-violet-300" },
-          ].map(({ icon: Icon, img, valueClass, ...c }) => (
-            <div key={c.label} className="glass-card glass-hover relative overflow-hidden rounded-2xl p-5">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className={`flex items-center gap-2 text-sm font-semibold ${c.glow}`}>
-                    <Icon size={15} aria-hidden="true" />
-                    {c.label}
-                  </p>
-                  <p className={`mt-1 text-3xl font-bold ${valueClass}`}>{c.value}</p>
-                  <p className="mt-0.5 text-sm text-slate-400">{c.sub}</p>
-                </div>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={img}
-                  alt=""
-                  width={96}
-                  height={96}
-                  className="h-24 w-24 shrink-0 drop-shadow-[0_14px_22px_rgba(0,0,0,0.5)]"
-                  aria-hidden="true"
+            {/* Cashout Goal Progress */}
+            <div className="mt-6">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-300">
+                <span>
+                  {coinsNeeded === 0
+                    ? `Ready for $${minCashoutUsd} gift card cashout`
+                    : `${coinsNeeded.toLocaleString("en-US")} coins to $${minCashoutUsd} cashout`}
+                </span>
+                <span className="font-mono tabular-nums text-emerald-300">{goalPct}%</span>
+              </div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all"
+                  style={{ width: `${goalPct}%` }}
                 />
               </div>
             </div>
-          ))}
-          <DailyCheckIn available={!lastDaily && !held} coins={config.daily_bonus_coins} />
-        </section>
 
-        {/* Surveys — hidden while the account is on hold */}
-        <section className="mt-10">
-          {held ? (
-            <div className="glass rounded-2xl p-10 text-center text-red-300">
-              Survey earning is paused while your account is on hold.
-            </div>
-          ) : (
-            <>
-              <div className="flex items-end justify-between">
-                <div>
-                  <h2 className="text-2xl font-bold text-white">Available surveys</h2>
-                  <p className="mt-1 text-sm text-slate-400">Matched to your country ({user.country}) — coin reward shown up front.</p>
-                </div>
-                <span className="glass rounded-full px-3 py-1 text-xs font-semibold text-brand-200">
-                  {cards.length} new
+            {/* Bottom Footer Row */}
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-4">
+              <div className="flex flex-wrap items-center gap-5 text-xs text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <CircleCheckBig size={14} className="text-emerald-400" aria-hidden="true" />
+                  Redeemed:{" "}
+                  <strong className="font-mono text-white">
+                    {redeemedCoins.toLocaleString("en-US")}
+                  </strong>
                 </span>
+                {pendingCount > 0 && (
+                  <span className="rounded-full bg-amber-500/20 px-2.5 py-0.5 font-semibold text-amber-200">
+                    {pendingCount} pending payout{pendingCount > 1 ? "s" : ""}
+                  </span>
+                )}
               </div>
-              <div className="mt-5">
-                <SurveyList surveys={cards} />
-              </div>
-            </>
-          )}
+
+              <Link
+                href="/rewards"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-brand-500"
+              >
+                Redeem coins
+                <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+
+          <DailyCheckIn
+            available={!lastDaily && !held}
+            coins={config.daily_bonus_coins}
+            streak={user.checkStreak}
+          />
         </section>
 
+        {/* Live Survey Board */}
+        <div className="mt-9">
+          <SurveyBoard held={held} userCountry={user.country} />
+        </div>
       </div>
 
       <AppFooter variant="app" />

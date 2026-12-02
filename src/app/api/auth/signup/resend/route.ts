@@ -1,17 +1,24 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { clientIp } from "@/lib/auth";
 import { sendMail } from "@/lib/mailer";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { newCode, hashCode, verificationEmail } from "@/lib/signup-verify";
 import { CODE_TTL_MINUTES } from "../route";
 
 const RESEND_COOLDOWN_SECONDS = 60;
 const MAX_SENDS_PER_HOUR = 5;
 
-/**
- * Re-send the signup code. The cooldown and hourly cap below are what stop one
- * inbox (or one attacker) being sprayed with codes.
- */
 export async function POST(req: Request) {
+  const ip = clientIp(req);
+  const rl = checkRateLimit(`signup-resend:ip:${ip}`, { limit: 15, windowMs: 60 * 60 * 1000 });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many resend requests. Try again later." },
+      { status: 429 },
+    );
+  }
+
   const body = await req.json().catch(() => null);
   const email = String(body?.email || "").trim().toLowerCase();
 

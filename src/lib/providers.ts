@@ -2,51 +2,9 @@ import crypto from "node:crypto";
 
 /**
  * Router / survey-aggregator integration layer.
- *
- * Every provider (TrayiStats, CPX Research, BitLabs, ...) uses its own parameter
- * names, signature scheme and status codes, so nothing is hard-coded here: each
- * provider is described entirely by environment variables and this module turns
- * that description into an entry URL and a normalised postback.
- *
- * Set PROVIDERS to a comma-separated list of keys, then for each key KEY define:
- *   PROVIDER_KEY_LABEL          display name (optional)
- *   PROVIDER_KEY_PUBLISHER_ID   publisher / vendor id the router assigned you
- *   PROVIDER_KEY_API_KEY        API key for fetching the survey list
- *   PROVIDER_KEY_SECRET         shared secret used to sign postbacks
- *   PROVIDER_KEY_ENTRY_URL      entry template, e.g.
- *                               https://router.example/start?pub={publisherId}&uid={userId}&tx={txId}
- *   PROVIDER_KEY_ENTRY_HASH_MODE      none | md5 | sha1 | sha256 | hmac-sha256 (default none)
- *   PROVIDER_KEY_ENTRY_HASH_TEMPLATE  what gets hashed into {entryHash} in the entry
- *                               URL (default {userId}-{secret}). CPX Research, for
- *                               example, wants secure_hash=md5(extUserId-secureHash).
- *   PROVIDER_KEY_SIG_MODE       none | md5 | sha1 | sha256 | hmac-sha256 (default none)
- *   PROVIDER_KEY_SIG_PARAM      query param carrying the signature (default hash)
- *   PROVIDER_KEY_SIG_TEMPLATE   what gets hashed, e.g. {txId}{payout}{secret}
- *   PROVIDER_KEY_P_TXID         postback param holding our txId (default txId)
- *   PROVIDER_KEY_P_PROVIDER_TXID  postback param holding the router's OWN transaction
- *                               id (default trans_id). Used for duplicate detection:
- *                               routers that keep a wall session open report every
- *                               completion with our sub id but a fresh trans_id, so
- *                               our attempt status alone cannot tell a retry from a
- *                               new completion. Leave it unset for routers that send
- *                               no such id — duplicate detection falls back to the
- *                               attempt status.
- *   PROVIDER_KEY_P_PAYOUT       postback param holding the payout (default payout)
- *   PROVIDER_KEY_P_STATUS       postback param holding the status (default status)
- *   PROVIDER_KEY_PAYOUT_UNIT    usd | cents (default usd)
- *   PROVIDER_KEY_STATUS_OK      values meaning "completed" (default 1,complete,completed)
- *   PROVIDER_KEY_STATUS_REVERSE values meaning "reversal"  (default 2,reversal,reversed,chargeback)
- *   PROVIDER_KEY_STATUS_SCREEN  values meaning "screenout" (default 3,screenout,disqualified)
- *   PROVIDER_KEY_IP_ALLOWLIST   optional comma-separated postback source IPs
- *   PROVIDER_KEY_SURVEYS_URL    per-user survey-list API template (optional; when set
- *                               the dashboard renders each live survey as its own card).
- *                               Placeholders: {publisherId} {userId} {ip} {userAgent}
- *                               {limit} {entryHash}. CPX Research, for example:
- *                               https://live-api.cpx-research.com/api/get-surveys.php?app_id={publisherId}&ext_user_id={userId}&output_method=api&ip_user={ip}&user_agent={userAgent}&limit={limit}&secure_hash={entryHash}
- *   PROVIDER_KEY_SURVEYS_LIMIT  how many surveys to request (default 12)
- *
- * Take the exact names from the router's own integration docs — a wrong mapping
- * silently drops completions, so verify against a test postback before going live.
+ * Every provider (CPX Research, Torox, BitLabs, etc.) is configured via env vars
+ * so entry URLs, survey list fetching, and postback signature verification remain
+ * completely decoupled and production-compatible.
  */
 
 export type SignatureMode = "none" | "md5" | "sha1" | "sha256" | "hmac-sha256";
@@ -98,8 +56,8 @@ function parseMode(value: string): SignatureMode {
   return SIG_MODES.includes(mode) ? (mode as SignatureMode) : "none";
 }
 
-/** Digests `base` with `mode`, keying an HMAC with the provider secret. */
 function digest(mode: SignatureMode, secret: string, base: string): string {
+  if (mode === "none") return "";
   return mode === "hmac-sha256"
     ? crypto.createHmac("sha256", secret).update(base).digest("hex")
     : crypto.createHash(mode).update(base).digest("hex");
@@ -114,8 +72,6 @@ export function getProvider(key: string): ProviderDef | null {
   if (!entryUrl) return null;
 
   const mode = env(`${p}_SIG_MODE`, "none").toLowerCase() as SignatureMode;
-  // For an HMAC the secret is the key, so it must not also sit inside the message;
-  // for a plain digest the shared secret is what makes the hash unforgeable.
   const defaultTemplate = mode === "hmac-sha256" ? "{txId}{payout}" : "{txId}{payout}{secret}";
   return {
     key: normalized,
@@ -149,7 +105,14 @@ export function listProviders(): ProviderDef[] {
     .filter((p): p is ProviderDef => p !== null);
 }
 
-/** Friendly partner names for user-facing surfaces (ledger, notifications). */
+/**
+ * Built-in practice/demo surveys are enabled only when no live survey router
+ * is configured (local setup) or when explicitly opted in via ALLOW_DEMO_SURVEYS=true.
+ */
+export function demoSurveysAllowed(): boolean {
+  return listProviders().length === 0 || process.env.ALLOW_DEMO_SURVEYS === "true";
+}
+
 const PARTNER_NAMES: Record<string, string> = {
   cpx: "CPX Research",
   trayistats: "TrayiStats",
@@ -161,10 +124,6 @@ const PARTNER_NAMES: Record<string, string> = {
   mock: "Practice survey",
 };
 
-/**
- * Human-readable partner name. Technical provider keys ("cpx postback") must
- * never reach users, so everything user-visible goes through this.
- */
 export function partnerName(key: string): string {
   const normalized = key.toLowerCase();
   return PARTNER_NAMES[normalized] ?? getProvider(normalized)?.label ?? normalized;
@@ -191,9 +150,6 @@ export function buildEntryUrl(
     ip: vars.ip,
   };
 
-  // Some routers (CPX Research) want a per-user digest in the entry URL itself.
-  // The secret is only ever fed to the hash, never to the URL template, so a
-  // stray {secret} in ENTRY_URL cannot leak it into a user-visible redirect.
   if (provider.entryHashMode !== "none") {
     const base = fill(provider.entryHashTemplate, { ...urlVars, secret: provider.secret });
     urlVars.entryHash = digest(provider.entryHashMode, provider.secret, base);
@@ -202,7 +158,6 @@ export function buildEntryUrl(
   return fill(provider.entryUrl, urlVars);
 }
 
-/** Recomputes the router's signature and compares it in constant time. */
 export function verifySignature(provider: ProviderDef, query: URLSearchParams): boolean {
   if (provider.signatureMode === "none") return true;
   if (!provider.secret) return false;
@@ -228,14 +183,12 @@ export type PostbackKind = "complete" | "reversal" | "screenout" | "unknown";
 
 export type ParsedPostback = {
   txId: string;
-  /** The router's own transaction id, when its postback carries one. */
   providerTxId: string;
   kind: PostbackKind;
   payoutCents: number;
   rawStatus: string;
 };
 
-/** Maps a router's own parameter names and status codes onto our internal shape. */
 export function parsePostback(provider: ProviderDef, query: URLSearchParams): ParsedPostback {
   const rawStatus = (query.get(provider.paramStatus) || "").trim();
   const status = rawStatus.toLowerCase();
@@ -271,21 +224,53 @@ export type LiveSurvey = {
   loiMinutes: number;
   ratingAvg: number | null;
   ratingCount: number;
+  conversionRate: number | null;
+  surveyType: string;
   top: boolean;
   href: string;
 };
 
+function parseNum(v: unknown): number {
+  const n = Number(String(v ?? "").replace(/[^0-9.-]/g, ""));
+  return Number.isFinite(n) ? n : 0;
+}
+
 /**
- * Calls the provider's per-user survey-list API (PROVIDER_<KEY>_SURVEYS_URL).
- *
- * These APIs are user-bound: the response is targeted at ext_user_id (+ IP and
- * user agent where the template passes {ip}/{userAgent}), and the returned href
- * may only be shown to that same user. Auth rides on the same app id + entry
- * hash as the wall — CPX Research's get-surveys has no separate API key.
- *
- * Field names vary slightly across routers, so parsing accepts the common
- * spellings and prefers the publisher-USD payout when both currencies exist.
+ * Normalizes raw survey JSON rows from routers like CPX Research.
+ * Exported separately so unit tests can verify parsing & sorting deterministically.
  */
+export function parseProviderSurveyRows(rows: unknown[]): LiveSurvey[] {
+  return rows
+    .map((raw): LiveSurvey | null => {
+      const row = (raw ?? {}) as Record<string, unknown>;
+      const externalId = String(row.id ?? row.survey_id ?? row.offer_id ?? "").trim();
+      const href = String(
+        row.href_new ?? row.href ?? row.entry_url ?? row.entry_link ?? row.link ?? "",
+      ).trim();
+      if (!externalId || !/^https?:\/\//i.test(href)) return null;
+
+      const usdCents = parseNum(row.payout_publisher_usd) * 100;
+      const fallbackCents = parseNum(row.cpi ?? row.payout) * 100;
+      const ratingAvg = parseNum(row.statistics_rating_avg ?? row.rating);
+      const conversionRate = parseNum(row.conversion_rate ?? row.statistics_conversion_rate);
+      const surveyType = String(row.type ?? "Survey").trim() || "Survey";
+
+      return {
+        externalId,
+        cpiCents: Math.round(usdCents > 0 ? usdCents : fallbackCents),
+        loiMinutes: Math.max(1, Math.round(parseNum(row.loi ?? row.loi_minutes) || 10)),
+        ratingAvg: ratingAvg > 0 ? Math.min(5, Math.round(ratingAvg * 10) / 10) : null,
+        ratingCount: Math.max(0, Math.round(parseNum(row.statistics_rating_count ?? row.rating_count))),
+        conversionRate: conversionRate > 0 ? Math.min(100, Math.round(conversionRate)) : null,
+        surveyType,
+        top: String(row.top ?? "0") === "1" || row.top === true,
+        href,
+      };
+    })
+    .filter((s): s is LiveSurvey => s !== null)
+    .sort((a, b) => (a.top === b.top ? b.cpiCents - a.cpiCents : a.top ? -1 : 1));
+}
+
 export async function fetchProviderSurveys(
   provider: ProviderDef,
   vars: { userId: number; ip: string; userAgent: string },
@@ -326,38 +311,5 @@ export async function fetchProviderSurveys(
         : null;
   if (!rows) throw new Error("survey list API response has no surveys array");
 
-  function num(v: unknown) {
-    const n = Number(String(v ?? "").replace(/[^0-9.-]/g, ""));
-    return Number.isFinite(n) ? n : 0;
-  }
-
-  return rows
-    .map((raw): LiveSurvey | null => {
-      const row = (raw ?? {}) as Record<string, unknown>;
-      const externalId = String(row.id ?? row.survey_id ?? row.offer_id ?? "").trim();
-      // CPX's doc table lists href_new ("always use the new design") next to
-      // the legacy href the sample JSON still carries.
-      const href = String(
-        row.href_new ?? row.href ?? row.entry_url ?? row.entry_link ?? row.link ?? "",
-      ).trim();
-      if (!externalId || !/^https?:\/\//i.test(href)) return null;
-      // payout_publisher_usd is in USD; "payout" may be the user's local currency.
-      const usdCents = num(row.payout_publisher_usd) * 100;
-      const fallbackCents = num(row.cpi ?? row.payout) * 100;
-      const ratingAvg = num(row.statistics_rating_avg ?? row.rating);
-      return {
-        externalId,
-        cpiCents: Math.round(usdCents > 0 ? usdCents : fallbackCents),
-        loiMinutes: Math.max(1, Math.round(num(row.loi ?? row.loi_minutes) || 10)),
-        ratingAvg: ratingAvg > 0 ? ratingAvg : null,
-        ratingCount: Math.round(num(row.statistics_rating_count ?? row.rating_count)),
-        top: String(row.top ?? "0") === "1",
-        href,
-      };
-    })
-    .filter((s): s is LiveSurvey => s !== null)
-    .sort((a, b) => (a.top === b.top ? b.cpiCents - a.cpiCents : a.top ? -1 : 1));
+  return parseProviderSurveyRows(rows);
 }
-
-
-

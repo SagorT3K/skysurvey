@@ -13,7 +13,8 @@ export default function RedeemActions({
   const router = useRouter();
   const [loading, setLoading] = useState("");
   const [error, setError] = useState("");
-  const [confirming, setConfirming] = useState(false);
+  const [mode, setMode] = useState<"idle" | "paid" | "reject">("idle");
+  const [note, setNote] = useState("");
 
   async function act(action: "paid" | "reject") {
     setLoading(action);
@@ -21,11 +22,12 @@ export default function RedeemActions({
     const res = await fetch(`/api/admin/redeems/${redeemId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action }),
+      body: JSON.stringify({ action, note }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     setLoading("");
-    setConfirming(false);
+    setMode("idle");
+    setNote("");
     if (!res.ok) {
       setError(data.error || "Action failed");
       return;
@@ -37,26 +39,40 @@ export default function RedeemActions({
     return (
       <div className="flex items-center gap-2 text-xs">
         {error && <span className="text-red-600">{error}</span>}
-        {status === "rejected" && <span className="text-stone-400">Rejected — coins refunded</span>}
+        {status === "rejected" && <span className="text-slate-400">Rejected — coins refunded</span>}
       </div>
     );
   }
 
-  if (confirming) {
+  if (mode !== "idle") {
+    const isPay = mode === "paid";
     return (
-      <div className="flex items-center gap-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
         {error && <span className="text-red-600">{error}</span>}
-        <span className="font-medium text-stone-600">Payment sent?</span>
+        <input
+          type="text"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder={isPay ? "Optional voucher code / note" : "Optional rejection reason"}
+          className="w-56 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-brand-600"
+        />
         <button
-          onClick={() => act("paid")}
+          type="button"
+          onClick={() => act(mode)}
           disabled={!!loading}
-          className="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+          className={`rounded-lg px-3 py-1.5 font-bold text-white disabled:opacity-50 ${
+            isPay ? "bg-emerald-600 hover:bg-emerald-700" : "bg-red-600 hover:bg-red-700"
+          }`}
         >
-          {loading === "paid" ? "..." : "Yes, release"}
+          {loading ? "Saving…" : isPay ? "Confirm & email" : "Reject & refund"}
         </button>
         <button
-          onClick={() => setConfirming(false)}
-          className="rounded-lg border border-stone-300 px-3 py-1.5 font-medium text-stone-600 hover:bg-stone-50"
+          type="button"
+          onClick={() => {
+            setMode("idle");
+            setNote("");
+          }}
+          className="rounded-lg border border-slate-300 px-3 py-1.5 font-medium text-slate-600 hover:bg-slate-50"
         >
           Cancel
         </button>
@@ -68,18 +84,20 @@ export default function RedeemActions({
     <div className="flex items-center gap-2 text-xs">
       {error && <span className="text-red-600">{error}</span>}
       <button
-        onClick={() => setConfirming(true)}
+        type="button"
+        onClick={() => setMode("paid")}
         disabled={!!loading}
-        className="rounded-lg bg-emerald-600 px-3 py-1.5 font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+        className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700 disabled:opacity-50"
       >
         Release payment
       </button>
       <button
-        onClick={() => act("reject")}
+        type="button"
+        onClick={() => setMode("reject")}
         disabled={!!loading}
-        className="rounded-lg border border-red-300 px-3 py-1.5 font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+        className="rounded-lg border border-red-200 bg-white px-3 py-1.5 font-bold text-red-600 hover:bg-red-50 disabled:opacity-50"
       >
-        {loading === "reject" ? "..." : "Reject"}
+        Reject &amp; refund
       </button>
     </div>
   );

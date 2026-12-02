@@ -22,13 +22,14 @@ export default function CopyReferralLink({ link }: { link: string }) {
   }
 
   return (
-    <div className="mt-3 flex items-center gap-2">
-      <code className="flex-1 overflow-x-auto rounded-lg bg-white/5 px-3 py-2 text-sm font-semibold text-brand-200 ring-1 ring-white/10">
+    <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
+      <code className="flex-1 overflow-x-auto rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-xs font-medium text-slate-800 sm:text-sm">
         {link}
       </code>
       <button
+        type="button"
         onClick={copy}
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-gradient-to-r from-brand-600 to-brand-500 px-3 py-2 text-sm font-semibold text-white shadow-lg shadow-brand-900/40 hover:shadow-brand-700/40"
+        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700"
       >
         {copied ? (
           <>

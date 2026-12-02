@@ -1,27 +1,33 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import Logo from "@/components/Logo";
 import ForgotPasswordForm from "@/components/ForgotPasswordForm";
 
+export const metadata = {
+  title: "Reset Password",
+};
+
 export default function ForgotPasswordPage() {
   return (
-    <main className="flex flex-1 items-center justify-center px-4 py-16">
-      <div className="w-full max-w-md rounded-2xl border border-brand-200 bg-white p-8 shadow-sm">
-        <div className="flex justify-center">
-          <Logo />
-        </div>
-        <h1 className="mt-6 text-2xl font-bold text-brand-900">Reset your password</h1>
-        <p className="mt-1 text-sm text-stone-500">
-          We email a 6-digit code — enter it with a new password and you are back in.
+    <main id="main-content" className="flex min-h-screen flex-1 flex-col items-center justify-center bg-grid-fintech px-4 py-12">
+      <div className="mb-6 flex w-full max-w-md items-center justify-between">
+        <Logo href="/" />
+        <Link
+          href="/login"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-900"
+        >
+          <ArrowLeft size={14} aria-hidden="true" />
+          Back to sign in
+        </Link>
+      </div>
+
+      <div className="card-fintech w-full max-w-md rounded-2xl p-7 sm:p-8">
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Reset your password</h1>
+        <p className="mt-1 text-sm text-slate-600">
+          We&apos;ll email a 6-digit verification code so you can choose a new password.
         </p>
 
         <ForgotPasswordForm />
-
-        <p className="mt-6 text-center text-sm text-stone-600">
-          Remembered it?{" "}
-          <Link href="/login" className="font-semibold text-brand-700 hover:underline">
-            Sign in
-          </Link>
-        </p>
       </div>
     </main>
   );
